@@ -5,6 +5,9 @@
      Intensité sonore     : "S;rms;crete_a_crete;moyenne"   (unités du CAN)
      Voltmètre-ampèremètre: "M;Umoy;Ueff;Imoy;Ieff;f;sat" et "CAL;zU;zI;gU;gI"
      Vitesse du son       : "T;médiane_µs;min;max;n"   (temps aller-retour, n = mesures valides)
+     Mouvement            : "X;temps_ms;echo_µs"        (même boîtier ultrasons, après la commande MV1 ; MV0 pour revenir)
+     Tachymètre           : "R;f_impulsions_Hz;n"
+   Voltmètre-ampèremètre v2 : "M;...;sat;P;phi" (puissance active en W, déphasage en degrés ou NA)
    Commandes envoyées au voltmètre-ampèremètre : ZU, ZI, GU<gain>, GI<gain>, RAZ
    Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse */
 'use strict';
@@ -21,13 +24,15 @@ const num = s => parseFloat(String(s).replace(',', '.'));
 const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
 /* =================== navigation =================== */
-const NOMS = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', vit: 'Vitesse du son' };
+// chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
+const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach' };
+const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre' };
 let vue = 'accueil';
 function montrer(v) {
   vue = v;
   document.querySelectorAll('.vue').forEach(s => s.hidden = s.id !== 'vue-' + v);
   document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.vue === v));
-  if (v === boitier) $('bandeau').hidden = true;
+  if (GROUPE[v] && GROUPE[v] === boitier) $('bandeau').hidden = true;
   if (modules[v]) modules[v].redessiner();
   window.scrollTo(0, 0);
 }
@@ -95,6 +100,7 @@ $('conn').onclick = async () => {
     if (erreurs > 20) break;
     await pause(200);
   }
+  if (typeof mvt !== 'undefined') mvt.arreter();
   const fin = port; port = null;
   if (fin) { try { await fin.close(); } catch (e) {} }
   $('conn').textContent = "Connecter l'Arduino";
@@ -102,11 +108,11 @@ $('conn').onclick = async () => {
   etat("Déconnecté — rebranchez la carte si besoin puis cliquez sur « Connecter l'Arduino »");
 };
 
-async function envoyer(txt) {
-  if (!port || !port.writable) { alert("Connectez d'abord l'Arduino."); return false; }
+async function envoyer(txt, discret) {
+  if (!port || !port.writable) { if (!discret) alert("Connectez d'abord l'Arduino."); return false; }
   const w = port.writable.getWriter();
   try { await w.write(new TextEncoder().encode(txt + '\n')); return true; }
-  catch (e) { alert("Envoi impossible : " + msg(e)); return false; }
+  catch (e) { if (!discret) alert("Envoi impossible : " + msg(e)); return false; }
   finally { w.releaseLock(); }
 }
 
@@ -116,6 +122,8 @@ function identifier(p) {
   if (p[0] === 'P' && p.length >= 2) return 'pres';
   if (p[0] === 'S' && p.length >= 4) return 'son';
   if ((p[0] === 'M' && p.length >= 7) || (p[0] === 'CAL' && p.length >= 5)) return 'va';
+  if (p[0] === 'X' && p.length >= 3) return 'mvt';
+  if (p[0] === 'R' && p.length >= 3) return 'tach';
   return null;
 }
 
@@ -126,17 +134,19 @@ function recevoir(l) {
   const p = l.split(';');
   const id = identifier(p);
   if (!id) return;
-  if (id !== boitier) {
-    boitier = id; marquerBoitier();
-    etat('Connecté — boîtier détecté : ' + NOMS[id], true);
+  const g = GROUPE[id];
+  if (g !== boitier) {
+    boitier = g; marquerBoitier();
+    etat('Connecté — boîtier détecté : ' + NOM_BOITIER[g], true);
     if (vue === 'accueil') montrer(id);
-    else if (vue !== id) bandeau(`Boîtier « ${NOMS[id]} » détecté.`, 'Ouvrir sa page', () => montrer(id));
+    else if (GROUPE[vue] !== g) bandeau(`Boîtier « ${NOM_BOITIER[g]} » détecté.`, 'Ouvrir sa page', () => montrer(id));
   }
   if (modules[id]) modules[id].ligne(p);
+  if (id === 'vit') mvt.apercu(p);
 }
 
 function marquerBoitier() {
-  document.querySelectorAll('#onglets button, .tuile').forEach(b => b.classList.toggle('detecte', b.dataset.vue === boitier));
+  document.querySelectorAll('#onglets button, .tuile').forEach(b => b.classList.toggle('detecte', !!boitier && GROUPE[b.dataset.vue] === boitier));
 }
 function bandeau(texte, bouton, action) {
   const b = $('bandeau');
@@ -450,6 +460,7 @@ const va = (() => {
   const mode = () => document.querySelector('input[name=va-mode]:checked').value;
   const typ = () => $('va-type').value;
 
+  let energie = 0, dureeE = 0, comptage = false, dernierE = null;
   function ligne(p) {
     if (p[0] === 'CAL') {
       cal = { zU: num(p[1]), zI: num(p[2]), gU: num(p[3]), gI: num(p[4]) };
@@ -457,10 +468,27 @@ const va = (() => {
       return;
     }
     const v = p.slice(1, 7).map(num); if (v.some(isNaN)) return;
-    cur = { um: v[0], ue: v[1], im: v[2], ie: v[3], f: v[4], sat: v[5], date: Date.now() };
+    const pa = p.length > 7 ? num(p[7]) : NaN, phi = p.length > 8 ? num(p[8]) : NaN;   // sketch v2 : puissance active et déphasage
+    cur = { um: v[0], ue: v[1], im: v[2], ie: v[3], f: v[4], sat: v[5], pa: isFinite(pa) ? pa : null, phi: isFinite(phi) ? phi : null, date: Date.now() };
     hist.push(cur); if (hist.length > 8) hist.shift();
+    if (comptage) {                               // énergie : somme de P × Δt entre deux lignes (0,5 s)
+      if (dernierE != null) { const dt = Math.min((cur.date - dernierE) / 1000, 2); energie += puissance(cur) * dt; dureeE += dt; }
+      dernierE = cur.date; afficherE();
+    }
     afficher();
   }
+  // puissance active : mesurée par la carte (sketch v2), sinon Umoy × Imoy en continu ou Ueff × Ieff en alternatif
+  const puissance = h => h.pa != null ? h.pa : (mode() === 'moy' ? h.um * h.im : h.ue * h.ie);
+  function afficherE() {
+    $('va-e').textContent = `E = ${fmt(energie, energie < 100 ? 2 : 0)} J = ${fmt(energie / 3600, 4)} Wh — durée ${fmt(dureeE, 0)} s` + (comptage ? ' (comptage en cours)' : '');
+  }
+  $('va-e-go').onclick = () => {
+    if (!comptage && !port) { alert("Connectez d'abord l'Arduino."); return; }
+    comptage = !comptage; dernierE = null;
+    $('va-e-go').textContent = comptage ? '■ Arrêter le comptage' : "▶ Compter l'énergie";
+    $('va-e-go').classList.toggle('primaire', !comptage); afficherE();
+  };
+  $('va-e-raz').onclick = () => { energie = 0; dureeE = 0; dernierE = null; afficherE(); };
   function afficher() {
     if (!cur) return;
     const m = mode(), fr = cur.f > 0 ? ` — f = ${fmt(cur.f, 1)} Hz` : '';
@@ -468,12 +496,23 @@ const va = (() => {
     $('va-i').textContent = fmt(m === 'moy' ? cur.im : cur.ie, 3);
     $('va-ud').innerHTML = `moyenne ${fmt(cur.um, 2)} V — efficace ${fmt(cur.ue, 2)} V${fr}` + (cur.sat & 1 ? ' <span class="alerte">— DÉPASSEMENT DE CALIBRE</span>' : '');
     $('va-id').innerHTML = `moyenne ${fmt(cur.im, 3)} A — efficace ${fmt(cur.ie, 3)} A${fr}` + ((cur.sat & 2) || cur.ie > 5 ? ' <span class="alerte">— DÉPASSEMENT DE CALIBRE (5 A max)</span>' : '');
+    const P = puissance(cur), S = cur.ue * cur.ie;
+    $('va-p').textContent = fmt(P, Math.abs(P) < 10 ? 3 : 2);
+    if (cur.pa == null) {
+      $('va-pd').innerHTML = `P = U × I (valeur approchée). <span class="alerte">Téléverser le sketch voltmetre_amperemetre_v2 pour mesurer la puissance active et le déphasage.</span>`;
+    } else if (cur.f > 0) {
+      const k = S > 0.01 ? Math.min(Math.abs(P) / S, 1) : null;
+      $('va-pd').innerHTML = `S = Ueff × Ieff = ${fmt(S, 2)} VA — facteur de puissance k = P/S = ${fmt(k, 3)}` +
+        (cur.phi != null ? `<br>déphasage φ = ${fmt(cur.phi, 0)}° (${Math.abs(cur.phi) < 3 ? 'u et i en phase' : cur.phi > 0 ? 'courant en retard : circuit inductif' : 'courant en avance : circuit capacitif'}) — cos φ = ${fmt(Math.cos(cur.phi * Math.PI / 180), 3)}` : '');
+    } else {
+      $('va-pd').textContent = 'régime continu : P = moyenne de u × i';
+    }
   }
   document.querySelectorAll('input[name=va-mode]').forEach(r => r.onchange = () => { afficher(); dessiner(); });
   function lecture() {                            // moyenne des 2 dernières secondes
     const r = recent(hist, 2000); if (!r.length) return null;
     const m = mode();
-    return { u: moyenne(r.map(h => m === 'moy' ? h.um : h.ue)), i: moyenne(r.map(h => m === 'moy' ? h.im : h.ie)) };
+    return { u: moyenne(r.map(h => m === 'moy' ? h.um : h.ue)), i: moyenne(r.map(h => m === 'moy' ? h.im : h.ie)), p: moyenne(r.map(puissance)) };
   }
   $('va-type').onchange = () => { $('va-zcar').hidden = typ() !== 'car'; $('va-ztps').hidden = typ() !== 'tps'; dessiner(); };
   $('va-pt').onclick = () => {
@@ -482,7 +521,7 @@ const va = (() => {
   };
   function pointTps() {
     const l = lecture(); if (!l) { alert("Aucune mesure reçue : connectez le boîtier voltmètre-ampèremètre."); return; }
-    tps.push({ t: tempsDepuis(tps), ...l }); dessiner();
+    tps.push({ t: tempsDepuis(tps), ...l, e: energie }); dessiner();
   }
   const auto = automate('va-auto', 'va-dt', pointTps);
   $('va-man').onclick = pointTps;
@@ -490,13 +529,13 @@ const va = (() => {
   $('va-raz-car').onclick = () => { if (confirmerRaz(car)) { car.length = 0; dessiner(); } };
   $('va-raz-tps').onclick = () => { if (confirmerRaz(tps)) { auto.arreter(); tps.length = 0; dessiner(); } };
   const suffixe = () => mode() === 'moy' ? 'continu' : 'alternatif (eff.)';
-  $('va-csv-car').onclick = () => exporterCSV('caracteristique_U_I', ['I (A)', 'U (V)', 'P (W)', 'mode'], car.map(q => [q.i, q.u, q.u * q.i, suffixe()]));
-  $('va-csv-tps').onclick = () => exporterCSV('suivi_U_I', ['t (s)', 'U (V)', 'I (A)', 'P (W)'], tps.map(q => [q.t, q.u, q.i, q.u * q.i]));
+  $('va-csv-car').onclick = () => exporterCSV('caracteristique_U_I', ['I (A)', 'U (V)', 'P (W)', 'mode'], car.map(q => [q.i, q.u, q.p, suffixe()]));
+  $('va-csv-tps').onclick = () => exporterCSV('suivi_U_I', ['t (s)', 'U (V)', 'I (A)', 'P (W)', 'E (J)'], tps.map(q => [q.t, q.u, q.i, q.p, q.e]));
 
   function dessiner() {
     const res = $('va-res');
     if (typ() === 'car') {
-      remplirTableau('va-thead', 'va-tbody', ['I (A)', 'U (V)', 'P = U·I (W)'], car.map(q => [fmt(q.i, 3), fmt(q.u, 2), fmt(q.u * q.i, 3)]), i => { car.splice(i, 1); dessiner(); });
+      remplirTableau('va-thead', 'va-tbody', ['I (A)', 'U (V)', 'P (W)'], car.map(q => [fmt(q.i, 3), fmt(q.u, 2), fmt(q.p, 3)]), i => { car.splice(i, 1); dessiner(); });
       const r = regression(car.map(q => q.i), car.map(q => q.u));
       tracer($('va-graphe'), { xlabel: 'I (A)', ylabel: 'U (V)', x0: true, y0: true, droite: r, series: [{ couleur: '#1f4e8c', pts: car.map(q => [q.i, q.u]) }] });
       if (r && car.length >= 3) {
@@ -507,9 +546,9 @@ const va = (() => {
         res.hidden = false;
       } else res.hidden = true;
     } else {
-      remplirTableau('va-thead', 'va-tbody', ['t (s)', 'U (V)', 'I (A)', 'P (W)'], tps.map(q => [fmt(q.t, 1), fmt(q.u, 2), fmt(q.i, 3), fmt(q.u * q.i, 3)]), i => { tps.splice(i, 1); dessiner(); });
-      const c = $('va-courbe').value, lab = { u: 'U (V)', i: 'I (A)', p: 'P (W)' }[c], col = { u: '#1f4e8c', i: '#b8860b', p: '#6a1b9a' }[c];
-      tracer($('va-graphe'), { xlabel: 't (s)', ylabel: lab, series: [{ couleur: col, ligne: true, pts: tps.map(q => [q.t, c === 'u' ? q.u : c === 'i' ? q.i : q.u * q.i]) }] });
+      remplirTableau('va-thead', 'va-tbody', ['t (s)', 'U (V)', 'I (A)', 'P (W)', 'E (J)'], tps.map(q => [fmt(q.t, 1), fmt(q.u, 2), fmt(q.i, 3), fmt(q.p, 3), fmt(q.e, 1)]), i => { tps.splice(i, 1); dessiner(); });
+      const c = $('va-courbe').value, lab = { u: 'U (V)', i: 'I (A)', p: 'P (W)', e: 'E (J)' }[c], col = { u: '#1f4e8c', i: '#b8860b', p: '#6a1b9a', e: '#2e7d32' }[c];
+      tracer($('va-graphe'), { xlabel: 't (s)', ylabel: lab, series: [{ couleur: col, ligne: true, pts: tps.map(q => [q.t, q[c]]) }] });
       res.hidden = true;
     }
   }
@@ -579,7 +618,166 @@ const vit = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
-const modules = { temp, pres, son, va, vit };
+/* =================== MOUVEMENT (télémètre à ultrasons) =================== */
+const mvt = (() => {
+  let acq = false, tFin = 0, t0 = null, x0 = null, attente = null, nPerdus = 0;
+  const pts = [];                                 // {t (s), x (m)}
+  let calc = [];                                  // {t, x, v, a}
+  $('mvt-theta').value = store.get('vit.theta', 20);
+  $('mvt-theta').onchange = e => store.set('vit.theta', num(e.target.value));
+  const c = () => 331.3 * Math.sqrt(1 + (num($('mvt-theta').value) || 20) / 273.15);   // vitesse du son (m/s)
+  const versX = us => us * 1e-6 * c() / 2;        // temps aller-retour (µs) -> distance (m)
+
+  function apercu(p) {                            // lignes T du mode vitesse du son : simple affichage de la position
+    if (acq) return;
+    const t = num(p[1]), n = num(p[4]);
+    $('mvt-x').textContent = n > 0 && t > 0 ? fmt(versX(t) * 100, 1) : '—';
+    $('mvt-detail').textContent = n > 0 && t > 0 ? 'distance boîtier - écran (aperçu, 2 mesures par seconde)' : "pas d'écho : vérifier l'écran du mobile";
+  }
+  function ligne(p) {                             // lignes X : "X;temps_ms;echo_µs"
+    if (!acq) return;
+    if (attente) { clearTimeout(attente); attente = null; }
+    const tms = num(p[1]), e = num(p[2]);
+    if (!isFinite(tms)) return;
+    if (t0 == null) t0 = tms;
+    const t = (tms - t0) / 1000;
+    if (e > 0) {
+      let x = versX(e);
+      if (x0 == null) x0 = x;
+      if ($('mvt-origine').checked) x -= x0;
+      pts.push({ t, x });
+      $('mvt-x').textContent = fmt(x * 100, 1);
+    } else nPerdus++;
+    $('mvt-detail').textContent = `acquisition : ${fmt(t, 1)} s — ${pts.length} points` + (nPerdus ? `, ${nPerdus} sans écho` : '');
+    if (t >= tFin) arreter();
+    else if (pts.length % 5 === 0) dessiner();
+  }
+  function arreter() {
+    if (!acq) return;
+    acq = false; envoyer('MV0', true);
+    if (attente) { clearTimeout(attente); attente = null; }
+    $('mvt-go').textContent = "▶ Lancer l'acquisition"; $('mvt-go').classList.add('primaire');
+    dessiner();
+  }
+  $('mvt-go').onclick = async () => {
+    if (acq) { arreter(); return; }
+    if (!port) { alert("Connectez d'abord le boîtier ultrasons."); return; }
+    if (boitier && boitier !== 'ultra') { alert("Le boîtier branché n'est pas le boîtier ultrasons."); return; }
+    if (pts.length && !confirm("Une nouvelle acquisition efface la précédente. Continuer ?")) return;
+    pts.length = 0; calc = []; t0 = null; x0 = null; nPerdus = 0; tFin = num($('mvt-duree').value);
+    if (!(await envoyer('MV1'))) return;
+    acq = true;
+    $('mvt-go').textContent = '■ Arrêter'; $('mvt-go').classList.remove('primaire');
+    attente = setTimeout(() => {
+      if (acq && t0 == null) {
+        arreter();
+        alert("La carte ne répond pas en mode mouvement : téléversez le sketch « ultrasons_exao » (il remplace vitesse_son et sert aux deux TP).");
+      }
+    }, 2500);
+    dessiner();
+  };
+  ['mvt-courbe', 'mvt-lissage'].forEach(id => $(id).onchange = () => dessiner());
+  $('mvt-origine').onchange = () => {
+    if (x0 != null) { const d = $('mvt-origine').checked ? -x0 : x0; pts.forEach(q => q.x += d); dessiner(); }
+  };
+
+  function deriver(t, y, w) {                     // pente d'une droite de régression sur w points centrés
+    const h = Math.floor(w / 2), out = [];
+    for (let k = 0; k < t.length; k++) {
+      const a = Math.max(0, k - h), b = Math.min(t.length - 1, k + h);
+      const r = b - a >= 2 ? regression(t.slice(a, b + 1), y.slice(a, b + 1)) : null;
+      out.push(r ? r.a : NaN);
+    }
+    return out;
+  }
+  function calculer() {
+    const w = +$('mvt-lissage').value, t = pts.map(q => q.t), x = pts.map(q => q.x);
+    const v = deriver(t, x, w), a = deriver(t, v, w);
+    calc = pts.map((q, k) => ({ t: q.t, x: q.x, v: v[k], a: a[k] }));
+  }
+  $('mvt-csv').onclick = () => { calculer(); exporterCSV('mouvement', ['t (s)', 'x (m)', 'v (m/s)', 'a (m/s²)'], calc.map(q => [q.t, q.x, q.v, q.a])); };
+
+  function dessiner() {
+    calculer();
+    const cb = $('mvt-courbe').value, lab = { x: 'x (m)', v: 'v (m/s)', a: 'a (m/s²)' }[cb];
+    tracer($('mvt-graphe'), { xlabel: 't (s)', ylabel: lab, series: [{ couleur: { x: '#00695c', v: '#1f4e8c', a: '#c0392b' }[cb], ligne: true, pts: calc.map(q => [q.t, q[cb]]) }] });
+    remplirTableau('mvt-thead', 'mvt-tbody', ['t (s)', 'x (cm)', 'v (m/s)', 'a (m/s²)'],
+      calc.map(q => [fmt(q.t, 2), fmt(q.x * 100, 1), fmt(q.v, 3), fmt(q.a, 2)]), k => { pts.splice(k, 1); dessiner(); });
+    const res = $('mvt-res');
+    if (!acq && calc.length >= 10) {
+      const t = calc.map(q => q.t), rx = regression(t, calc.map(q => q.x));
+      const ok = calc.filter(q => isFinite(q.v)), rv = regression(ok.map(q => q.t), ok.map(q => q.v));
+      const d = calc[calc.length - 1].x - calc[0].x, dur = calc[calc.length - 1].t - calc[0].t;
+      res.innerHTML = `Déplacement : ${fmt(d * 100, 1)} cm en ${fmt(dur, 2)} s — vitesse moyenne ${fmt(d / dur, 3)} m/s<br>` +
+        `Si le mouvement est <b>uniforme</b>, x(t) est une droite : x = ${fmt(rx.a, 3)} × t ${rx.b < 0 ? '−' : '+'} ${fmt(Math.abs(rx.b), 3)} (R² = ${rx.r2.toFixed(3).replace('.', ',')}) → v ≈ ${fmt(rx.a, 3)} m/s<br>` +
+        (rv ? `S'il est <b>uniformément varié</b>, v(t) est une droite : v = ${fmt(rv.a, 3)} × t ${rv.b < 0 ? '−' : '+'} ${fmt(Math.abs(rv.b), 3)} (R² = ${rv.r2.toFixed(3).replace('.', ',')}) → a ≈ ${fmt(rv.a, 3)} m/s²` : '');
+      res.hidden = false;
+    } else res.hidden = true;
+  }
+  return { ligne, apercu, arreter, redessiner: dessiner };
+})();
+
+/* =================== TACHYMÈTRE =================== */
+const tach = (() => {
+  let live = null;
+  const hist = [], px = [], tps = [];             // px : {x, n} ; tps : {t, n}
+  $('tach-marques').value = store.get('tach.marques', 1);
+  $('tach-marques').onchange = e => { const m = Math.max(1, Math.round(num(e.target.value) || 1)); e.target.value = m; store.set('tach.marques', m); };
+  $('tach-gr').value = store.get('tach.gr', 'U (V)');
+  $('tach-gr').onchange = e => { store.set('tach.gr', e.target.value); dessiner(); };
+  const marques = () => Math.max(1, Math.round(num($('tach-marques').value) || 1));
+  const nMoy = () => { const r = recent(hist, 1100); return r.length ? moyenne(r.map(h => h.f)) * 60 / marques() : null; };
+
+  function ligne(p) {
+    const f = num(p[1]); if (!isFinite(f)) return;
+    live = f; hist.push({ date: Date.now(), f }); if (hist.length > 10) hist.shift();
+    const n = nMoy();
+    $('tach-n').textContent = n == null ? '—' : fmt(n, n < 100 ? 1 : 0);
+    $('tach-detail').innerHTML = f > 0
+      ? `${fmt(n / 60, 2)} tr/s — ω = 2π·n/60 = ${fmt(2 * Math.PI * n / 60, 1)} rad/s — période de rotation ${fmt(60 / n * 1000, 1)} ms`
+      : 'moteur arrêté ou aucune impulsion : vérifier la pastille et le réglage du capteur (LED)';
+  }
+  const mode = () => $('tach-mode').value;
+  $('tach-mode').onchange = () => { $('tach-zx').hidden = mode() !== 'x'; $('tach-ztps').hidden = mode() !== 'tps'; dessiner(); };
+  $('tach-pt').onclick = () => {
+    const n = nMoy(), x = num($('tach-val').value);
+    if (n == null) { alert("Aucune mesure reçue : connectez le boîtier tachymètre."); return; }
+    if (!isFinite(x)) { alert('Saisissez la valeur de la grandeur réglée.'); $('tach-val').focus(); return; }
+    px.push({ x, n }); $('tach-val').value = ''; $('tach-val').focus(); dessiner();
+  };
+  function pointTps() {
+    const n = nMoy(); if (n == null) { alert("Aucune mesure reçue : connectez le boîtier tachymètre."); return; }
+    tps.push({ t: tempsDepuis(tps), n }); dessiner();
+  }
+  const auto = automate('tach-auto', 'tach-dt', pointTps);
+  $('tach-man').onclick = pointTps;
+  $('tach-raz-x').onclick = () => { if (confirmerRaz(px)) { px.length = 0; dessiner(); } };
+  $('tach-raz-tps').onclick = () => { if (confirmerRaz(tps)) { auto.arreter(); tps.length = 0; dessiner(); } };
+  $('tach-csv-x').onclick = () => exporterCSV('tachymetre', [$('tach-gr').value, 'n (tr/min)'], px.map(q => [q.x, q.n]));
+  $('tach-csv-tps').onclick = () => exporterCSV('tachymetre_temps', ['t (s)', 'n (tr/min)'], tps.map(q => [q.t, q.n]));
+
+  function dessiner() {
+    const res = $('tach-res');
+    if (mode() === 'x') {
+      const g = $('tach-gr').value;
+      remplirTableau('tach-thead', 'tach-tbody', [g, 'n (tr/min)'], px.map(q => [fmt(q.x, 3), fmt(q.n, 0)]), k => { px.splice(k, 1); dessiner(); });
+      const r = regression(px.map(q => q.x), px.map(q => q.n));
+      tracer($('tach-graphe'), { xlabel: g, ylabel: 'n (tr/min)', x0: true, y0: true, droite: r, series: [{ couleur: '#37474f', pts: px.map(q => [q.x, q.n]) }] });
+      if (r && px.length >= 3) {
+        res.innerHTML = `Droite de régression : n = ${fmt(r.a, 2)} × ${g.split(' ')[0]} ${r.b < 0 ? '−' : '+'} ${fmt(Math.abs(r.b), 1)} &nbsp; (R² = ${r.r2.toFixed(4).replace('.', ',')})` +
+          (g === 'f (Hz)' ? `<br>Moteur synchrone : n = 60·f/p ; ici 60/pente ≈ ${fmt(60 / r.a, 2)} paires de pôles. Moteur asynchrone : n un peu inférieur (glissement).` : '');
+        res.hidden = false;
+      } else res.hidden = true;
+    } else {
+      remplirTableau('tach-thead', 'tach-tbody', ['t (s)', 'n (tr/min)'], tps.map(q => [fmt(q.t, 1), fmt(q.n, 0)]), k => { tps.splice(k, 1); dessiner(); });
+      tracer($('tach-graphe'), { xlabel: 't (s)', ylabel: 'n (tr/min)', series: [{ couleur: '#37474f', ligne: true, pts: tps.map(q => [q.t, q.n]) }] });
+      res.hidden = true;
+    }
+  }
+  return { ligne, redessiner: dessiner };
+})();
+
+const modules = { temp, pres, son, va, vit, mvt, tach };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });

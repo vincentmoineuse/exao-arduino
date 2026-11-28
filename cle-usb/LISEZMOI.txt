@@ -27,5 +27,12 @@ A SAVOIR
   https://vincentmoineuse.github.io/exao-arduino/
   Pour mettre la cle a jour : remplacer le dossier app par la nouvelle version.
 
-CONSEIL : copier aussi sur la cle les dossiers des sketchs Arduino (.ino)
-du dossier "EXAO Arduino LP", pour pouvoir reprogrammer une carte au besoin.
+PROGRAMMES ARDUINO (dossier sketchs)
+- voltmetre_amperemetre_v2 : voltmetre-amperemetre avec puissance active,
+  dephasage et energie (remplace la version 1, etalonnage conserve).
+- ultrasons_exao : boitier ultrasons, sert a la fois a la vitesse du son
+  et a l'etude du mouvement (remplace vitesse_son).
+- tachymetre : frequence de rotation d'un moteur (capteur IR ou Hall sur D2).
+Les autres sketchs (temperature, pression, son) sont dans le dossier
+"EXAO Arduino LP" du PC : les copier aussi ici pour pouvoir reprogrammer
+une carte au besoin.

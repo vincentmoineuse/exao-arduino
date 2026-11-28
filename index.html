@@ -26,6 +26,8 @@
     <button data-vue="son">Intensité sonore</button>
     <button data-vue="va">Voltmètre-ampèremètre</button>
     <button data-vue="vit">Vitesse du son</button>
+    <button data-vue="mvt">Mouvement</button>
+    <button data-vue="tach">Tachymètre</button>
   </nav>
   <div id="bandeau" class="bandeau" hidden></div>
 </header>
@@ -42,6 +44,8 @@
     <button class="tuile" data-vue="son"><b>🔊 Intensité sonore</b><span>Niveau en dB, L = f(distance)</span></button>
     <button class="tuile" data-vue="va"><b>⚡ Voltmètre-ampèremètre</b><span>Continu et alternatif, U = f(I)</span></button>
     <button class="tuile" data-vue="vit"><b>📏 Vitesse du son</b><span>Écho ultrasonore, d = f(t)</span></button>
+    <button class="tuile" data-vue="mvt"><b>🚗 Mouvement</b><span>Position, vitesse, accélération (ultrasons)</span></button>
+    <button class="tuile" data-vue="tach"><b>⚙️ Tachymètre</b><span>Fréquence de rotation d'un moteur</span></button>
   </div>
   <button id="installer" class="secondaire" hidden>📲 Installer l'appli sur cet appareil</button>
 
@@ -193,7 +197,20 @@
       <div class="valeur"><span id="va-i">—</span> <small>A</small></div>
       <div class="detail" id="va-id"></div>
     </div>
+    <div class="afficheur" style="--c:#6a1b9a">
+      <div class="nom">P (puissance active)</div>
+      <div class="valeur"><span id="va-p">—</span> <small>W</small></div>
+      <div class="detail" id="va-pd"></div>
+    </div>
   </div>
+
+  <fieldset>
+    <legend>Énergie reçue par le dipôle</legend>
+    <button id="va-e-go" class="primaire">▶ Compter l'énergie</button>
+    <button id="va-e-raz">Remettre à zéro</button>
+    <span class="petit" id="va-e">E = 0 J — durée 0 s</span>
+    <div class="petit">E = somme de P × Δt pendant le comptage (charge ou décharge d'un accumulateur, énergie consommée par un appareil…).</div>
+  </fieldset>
 
   <div class="ligne">
     <label>Type de relevé
@@ -214,7 +231,7 @@
     <button id="va-man">+ Point manuel</button>
     <button id="va-raz-tps" class="danger">Effacer tout</button>
     <button id="va-csv-tps">Exporter CSV</button>
-    <label>Courbe <select id="va-courbe"><option value="u">U(t)</option><option value="i">I(t)</option><option value="p">P(t)</option></select></label>
+    <label>Courbe <select id="va-courbe"><option value="u">U(t)</option><option value="i">I(t)</option><option value="p">P(t)</option><option value="e">E(t)</option></select></label>
   </fieldset>
   <div class="resultat" id="va-res" hidden></div>
   <canvas id="va-graphe" class="graphe"></canvas>
@@ -257,6 +274,75 @@
   <div class="resultat" id="vit-res" hidden></div>
   <canvas id="vit-graphe" class="graphe"></canvas>
   <div class="tableau"><table><thead id="vit-thead"></thead><tbody id="vit-tbody"></tbody></table></div>
+</section>
+
+<!-- ================= MOUVEMENT ================= -->
+<section id="vue-mvt" class="vue" hidden>
+  <h1>Mouvement rectiligne</h1>
+  <p class="info">Boîtier ultrasons (sketch <b>ultrasons_exao</b>). Le mobile porte un écran plan d'au moins 10 × 10 cm tourné vers le boîtier et se déplace dans l'axe, entre 10 cm et 3 m environ. 25 mesures par seconde.</p>
+  <div class="afficheurs">
+    <div class="afficheur" style="--c:#00695c">
+      <div class="nom">Position x</div>
+      <div class="valeur"><span id="mvt-x">—</span> <small>cm</small></div>
+      <div class="detail" id="mvt-detail"></div>
+    </div>
+  </div>
+  <fieldset>
+    <legend>Acquisition</legend>
+    <label>Durée <select id="mvt-duree"><option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="60">60 s</option></select></label>
+    <button id="mvt-go" class="primaire">▶ Lancer l'acquisition</button>
+    <button id="mvt-csv">Exporter CSV</button>
+    <br>
+    <label><input type="checkbox" id="mvt-origine" checked> Origine x = 0 à la position de départ</label>
+    <label>Température de l'air <input type="number" id="mvt-theta" step="0.5" value="20"> °C</label>
+    <label>Lissage des dérivées <select id="mvt-lissage"><option value="3">faible (3 points)</option><option value="5" selected>moyen (5 points)</option><option value="9">fort (9 points)</option></select></label>
+  </fieldset>
+  <div class="ligne">
+    <label>Courbe <select id="mvt-courbe"><option value="x">Position x(t)</option><option value="v">Vitesse v(t)</option><option value="a">Accélération a(t)</option></select></label>
+  </div>
+  <div class="resultat" id="mvt-res" hidden></div>
+  <canvas id="mvt-graphe" class="graphe"></canvas>
+  <div class="tableau"><table><thead id="mvt-thead"></thead><tbody id="mvt-tbody"></tbody></table></div>
+</section>
+
+<!-- ================= TACHYMÈTRE ================= -->
+<section id="vue-tach" class="vue" hidden>
+  <h1>Tachymètre</h1>
+  <p class="info">Capteur infrarouge réfléchissant (ou à effet Hall) sur D2, sketch <b>tachymetre</b>. Une pastille réfléchissante (ou un aimant) sur l'axe du moteur ; régler le potentiomètre du capteur pour que sa LED clignote à chaque passage.</p>
+  <div class="afficheurs">
+    <div class="afficheur" style="--c:#37474f">
+      <div class="nom">Fréquence de rotation n</div>
+      <div class="valeur"><span id="tach-n">—</span> <small>tr/min</small></div>
+      <div class="detail" id="tach-detail"></div>
+    </div>
+  </div>
+  <div class="ligne">
+    <label>Pastilles (ou aimants) par tour <input type="number" id="tach-marques" min="1" step="1" value="1"></label>
+  </div>
+  <div class="ligne">
+    <label>Type de relevé
+      <select id="tach-mode"><option value="x">n en fonction d'une grandeur réglée (tension, fréquence…)</option><option value="tps">Suivi dans le temps : n(t)</option></select></label>
+  </div>
+  <fieldset id="tach-zx">
+    <legend>n = f(grandeur)</legend>
+    <label>Grandeur <select id="tach-gr"><option value="U (V)">tension U (V)</option><option value="f (Hz)">fréquence f (Hz)</option><option value="I (A)">intensité I (A)</option><option value="P (W)">puissance P (W)</option><option value="m (g)">charge m (g)</option></select></label>
+    <label>Valeur <input type="number" id="tach-val" step="any"></label>
+    <button id="tach-pt" class="primaire">+ Enregistrer le point</button>
+    <button id="tach-raz-x" class="danger">Effacer tout</button>
+    <button id="tach-csv-x">Exporter CSV</button>
+    <div class="petit">Lire la grandeur sur l'alimentation ou un multimètre (ou sur le boîtier voltmètre-ampèremètre). Chaque point est la moyenne de la dernière seconde.</div>
+  </fieldset>
+  <fieldset id="tach-ztps" hidden>
+    <legend>Suivi n(t)</legend>
+    <label>Un point toutes les <select id="tach-dt"><option>0.5</option><option selected>1</option><option>2</option><option>5</option></select> s</label>
+    <button id="tach-auto" class="primaire">▶ Démarrer</button>
+    <button id="tach-man">+ Point manuel</button>
+    <button id="tach-raz-tps" class="danger">Effacer tout</button>
+    <button id="tach-csv-tps">Exporter CSV</button>
+  </fieldset>
+  <div class="resultat" id="tach-res" hidden></div>
+  <canvas id="tach-graphe" class="graphe"></canvas>
+  <div class="tableau"><table><thead id="tach-thead"></thead><tbody id="tach-tbody"></tbody></table></div>
 </section>
 
 <p id="diag" class="diag"></p>

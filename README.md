@@ -1,7 +1,7 @@
 # EXAO Arduino — Lycée du Hainaut
 
 Appli web d'acquisition pour les boîtiers Arduino Uno + shield Grove du laboratoire de physique-chimie :
-température (3 sondes DS18B20), pression (MPX5700AP), intensité sonore (Grove Loudness), voltmètre-ampèremètre (0-24 V, 0-5 A, continu et alternatif), vitesse du son (télémètre à ultrasons).
+température (3 sondes DS18B20), pression (MPX5700AP), intensité sonore (Grove Loudness), voltmètre-ampèremètre (0-24 V, 0-5 A, continu et alternatif, puissance active, déphasage, énergie), vitesse du son et mouvement rectiligne (télémètre à ultrasons), tachymètre (fréquence de rotation).
 Le boîtier branché est reconnu automatiquement à partir des lignes série (115 200 bauds).
 
 - **En ligne (PWA installable)** : https://vincentmoineuse.github.io/exao-arduino/
@@ -13,8 +13,12 @@ Le boîtier branché est reconnu automatiquement à partir des lignes série (11
 | Température | `T;T1;T2;T3` (`NA` si sonde absente) |
 | Pression | `P;kPa;CAN` |
 | Intensité sonore | `S;rms;crête_à_crête;moyenne` |
-| Voltmètre-ampèremètre | `M;Umoy;Ueff;Imoy;Ieff;f;sat` et `CAL;zU;zI;gU;gI` (commandes `ZU`, `ZI`, `GU…`, `GI…`, `RAZ`) |
-| Vitesse du son (`vitesse_son.html` redirige vers l'onglet, pour le QR code) | `T;médiane;min;max;n` |
+| Voltmètre-ampèremètre | `M;Umoy;Ueff;Imoy;Ieff;f;sat;P;phi` (v2 ; la v1 s'arrête à `sat`) et `CAL;zU;zI;gU;gI` (commandes `ZU`, `ZI`, `GU…`, `GI…`, `RAZ`, `CAL`) |
+| Ultrasons : vitesse du son (`vitesse_son.html` redirige vers l'onglet, pour le QR code) | `T;médiane;min;max;n` |
+| Ultrasons : mouvement (après la commande `MV1`, retour par `MV0`) | `X;temps_ms;echo_µs` |
+| Tachymètre | `R;f_impulsions_Hz;n` |
+
+Programmes Arduino récents dans `sketchs/` : `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`.
 
 Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
 
