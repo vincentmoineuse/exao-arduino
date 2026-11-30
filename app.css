@@ -1,16 +1,11 @@
 :root{--bleu:#1f4e8c;--fond:#f5f7fb;--bord:#cfd6e3;--texte:#1d2330;--gris:#5b6475;--rouge:#b3261e}
+[hidden]{display:none !important}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--texte);background:var(--fond)}
 header{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--bord);box-shadow:0 1px 4px rgba(0,0,0,.05)}
 .barre{display:flex;align-items:center;gap:10px;padding:8px 14px;max-width:980px;margin:0 auto}
-.titre{font-weight:700;font-size:19px;color:var(--bleu);flex:1}
-.titre span{font-weight:400;font-size:14px;color:var(--gris);margin-left:6px}
 .etat{max-width:980px;margin:0 auto;padding:0 14px 6px;font-size:13px;color:var(--gris)}
 .etat.ok{color:#1b7a33}
-nav{display:flex;gap:4px;overflow-x:auto;max-width:980px;margin:0 auto;padding:0 10px;scrollbar-width:none}
-nav button{border:0;background:none;padding:10px 12px;font-size:15px;color:var(--gris);border-bottom:3px solid transparent;white-space:nowrap;cursor:pointer}
-nav button.actif{color:var(--bleu);border-bottom-color:var(--bleu);font-weight:600}
-nav button.detecte::after{content:" ●";color:#1b7a33}
 .bandeau{max-width:980px;margin:0 auto 8px;padding:8px 14px;background:#fff6d6;border:1px solid #e8d48a;border-radius:6px;font-size:14px}
 .bandeau button{margin-left:8px}
 main{max-width:980px;margin:0 auto;padding:6px 14px 20px}
@@ -31,11 +26,6 @@ legend{font-size:14px;color:var(--gris);padding:0 4px}
 details.cadre summary,details.aide summary{cursor:pointer;color:var(--bleu);padding:4px 0}
 .ligne{margin:8px 0}
 .petit{font-size:13px;color:var(--gris);margin:6px 0}
-.tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:14px 0}
-.tuile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px;text-align:left;border-radius:10px;margin:0}
-.tuile b{font-size:18px;color:var(--bleu)}
-.tuile span{font-size:14px;color:var(--gris)}
-.tuile.detecte{border:2px solid #1b7a33}
 .afficheurs{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
 .afficheur{flex:1 1 230px;background:#fff;border:2px solid var(--c,#1f4e8c);border-radius:10px;padding:8px 14px}
 .afficheur.absent{opacity:.45}
@@ -57,7 +47,7 @@ td .sup{padding:1px 8px;margin:0;font-size:13px;color:var(--rouge)}
 .signature{border:1px solid var(--bord);border-radius:6px;padding:10px 14px;margin:16px 0 10px;font-size:14px;line-height:1.6;color:#444;background:#fafafa}
 .aide{margin-top:16px}
 @media (pointer:coarse){button{padding:11px 16px;font-size:16px}input,select{font-size:16px;padding:8px}}
-@media (max-width:560px){.titre span{display:none}.afficheur .valeur{font-size:44px}.graphe{height:260px}}
+@media (max-width:560px){.marque span{display:none}.afficheur .valeur{font-size:44px}.graphe{height:260px}}
 
 .bouton-fichier{display:inline-block;padding:8px 14px;border:1px solid var(--bleu);border-radius:6px;background:var(--bleu);color:#fff;cursor:pointer;margin:3px 12px 3px 0}
 .bouton-fichier input{display:none}
@@ -69,3 +59,30 @@ td .sup{padding:1px 8px;margin:0;font-size:13px;color:var(--rouge)}
 .vid-nav input[type=range]{flex:1}
 .vid-cache{position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:.01;pointer-events:none}
 #vid-canvas{max-height:65vh;width:auto;height:auto}
+
+/* ---- en-tête : marque, page actuelle (sélecteur), connexion ---- */
+.marque{display:flex;align-items:center;gap:6px;border:0;background:none;padding:4px 6px;margin:0;font-weight:700;font-size:18px;color:var(--bleu)}
+.marque img{width:30px;height:30px;border-radius:7px}
+.page-actuelle{display:flex;align-items:center;gap:8px;margin:0;padding:7px 12px;border-radius:20px;background:#eef2f9;border:1px solid var(--bord);font-weight:600;font-size:16px;max-width:60vw}
+.page-actuelle #page-ico{font-size:20px}
+.page-actuelle #page-nom{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page-actuelle .chevron{color:var(--gris);font-size:13px}
+.espace{flex:1}
+.menu{max-width:980px;margin:0 auto 8px;padding:6px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.menu button{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:10px 4px;border-radius:12px;font-size:13px;line-height:1.2;border:1px solid var(--bord);position:relative}
+.menu button i{font-style:normal;font-size:24px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--c) 14%,#fff)}
+.menu button.actif{border:2px solid var(--c);background:color-mix(in srgb,var(--c) 6%,#fff);font-weight:600}
+.menu button.detecte::after,.tuile.detecte::after{content:"● branché";position:absolute;top:6px;right:8px;font-size:11px;color:#1b7a33;font-weight:600}
+.menu button.detecte::after{content:"●";top:4px;right:6px;font-size:14px}
+.tuile.detecte::after{top:auto;bottom:8px}
+/* ---- accueil : tuiles par domaine ---- */
+h1 small{font-size:15px;font-weight:400;color:var(--gris);margin-left:6px}
+.domaine{margin:18px 0 6px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gris)}
+.tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.tuile{position:relative;display:flex;align-items:center;gap:12px;margin:0;padding:14px;text-align:left;border-radius:14px;border:1px solid var(--bord);border-left:5px solid var(--c);background:#fff}
+.tuile:hover{background:color-mix(in srgb,var(--c) 6%,#fff)}
+.tuile i{font-style:normal;flex:none;font-size:26px;width:52px;height:52px;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--c) 14%,#fff)}
+.tuile b{display:block;font-size:16px;color:var(--texte)}
+.tuile span{display:block;font-size:13px;color:var(--gris);margin-top:2px}
+.tuile em{display:inline-block;margin-top:5px;font-style:normal;font-size:11px;padding:1px 7px;border-radius:9px;background:#eef2f9;color:var(--gris)}
+.tuile.detecte{border-color:#1b7a33;box-shadow:0 0 0 2px #1b7a3333}

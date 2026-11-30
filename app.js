@@ -27,11 +27,37 @@ const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 // chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
 const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach' };
 const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre' };
+// pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
+const PAGES = {
+  accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
+  va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A' },
+  tach: { ico: '⚙️', nom: 'Tachymètre', c: '#37474f', dom: 'Électricité', txt: 'Fréquence de rotation d\'un moteur', cap: 'capteur IR ou Hall' },
+  mvt:  { ico: '🚗', nom: 'Mouvement', c: '#00695c', dom: 'Mécanique', txt: 'Position, vitesse, accélération', cap: 'boîtier ultrasons' },
+  vid:  { ico: '🎬', nom: 'Pointage vidéo', c: '#6a1b9a', dom: 'Mécanique', txt: 'x(t), y(t), v, a, énergies', cap: 'sans Arduino' },
+  pres: { ico: '🎈', nom: 'Pression', c: '#1f4e8c', dom: 'Mécanique', txt: 'Suivi P(t), loi de Boyle-Mariotte', cap: 'capteur MPX5700AP' },
+  temp: { ico: '🌡️', nom: 'Température', c: '#c0392b', dom: 'Thermique', txt: '1 à 3 sondes, courbes θ = f(t)', cap: 'sondes DS18B20' },
+  son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son' },
+  vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
+};
+(() => {                                           // construction du menu et des tuiles de l'accueil
+  const cles = Object.keys(PAGES);
+  $('menu').innerHTML = cles.map(k => `<button data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i>${PAGES[k].court || PAGES[k].nom}</button>`).join('');
+  const doms = [...new Set(cles.map(k => PAGES[k].dom).filter(Boolean))];
+  $('tuiles').innerHTML = doms.map(d => `<div class="domaine">${d}</div><div class="tuiles">` +
+    cles.filter(k => PAGES[k].dom === d).map(k => `<button class="tuile" data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i><div><b>${PAGES[k].nom}</b><span>${PAGES[k].txt}</span><em>${PAGES[k].cap}</em></div></button>`).join('') +
+    '</div>').join('');
+  document.querySelector('#menu [data-vue=accueil]').classList.add('actif');
+})();
+const ouvrirMenu = o => { $('menu').hidden = !o; $('page').setAttribute('aria-expanded', o); };
+$('page').onclick = e => { e.stopPropagation(); ouvrirMenu($('menu').hidden); };
+document.addEventListener('click', e => { if (!$('menu').hidden && !e.target.closest('#menu')) ouvrirMenu(false); });
 let vue = 'accueil';
 function montrer(v) {
   vue = v;
   document.querySelectorAll('.vue').forEach(s => s.hidden = s.id !== 'vue-' + v);
-  document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.vue === v));
+  document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('actif', b.dataset.vue === v));
+  $('page-ico').textContent = PAGES[v].ico; $('page-nom').textContent = PAGES[v].nom;
+  ouvrirMenu(false);
   if (GROUPE[v] && GROUPE[v] === boitier) $('bandeau').hidden = true;
   if (modules[v]) modules[v].redessiner();
   window.scrollTo(0, 0);
@@ -146,7 +172,7 @@ function recevoir(l) {
 }
 
 function marquerBoitier() {
-  document.querySelectorAll('#onglets button, .tuile').forEach(b => b.classList.toggle('detecte', !!boitier && GROUPE[b.dataset.vue] === boitier));
+  document.querySelectorAll('#menu button, .tuile').forEach(b => b.classList.toggle('detecte', !!boitier && GROUPE[b.dataset.vue] === boitier));
 }
 function bandeau(texte, bouton, action) {
   const b = $('bandeau');

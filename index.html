@@ -15,21 +15,13 @@
 
 <header>
   <div class="barre">
-    <div class="titre">EXAO Arduino <span>Lycée du Hainaut</span></div>
+    <button class="marque" data-vue="accueil" title="Accueil"><img src="icones/icone-192.png" alt=""><span>EXAO</span></button>
+    <button id="page" class="page-actuelle" aria-haspopup="true" aria-expanded="false"><span id="page-ico">🏠</span><span id="page-nom">Accueil</span><span class="chevron">▾</span></button>
+    <span class="espace"></span>
     <button id="conn" class="primaire">Connecter l'Arduino</button>
   </div>
   <div id="etat" class="etat">Non connecté</div>
-  <nav id="onglets">
-    <button data-vue="accueil" class="actif">Accueil</button>
-    <button data-vue="temp">Température</button>
-    <button data-vue="pres">Pression</button>
-    <button data-vue="son">Intensité sonore</button>
-    <button data-vue="va">Voltmètre-ampèremètre</button>
-    <button data-vue="vit">Vitesse du son</button>
-    <button data-vue="mvt">Mouvement</button>
-    <button data-vue="tach">Tachymètre</button>
-    <button data-vue="vid">Pointage vidéo</button>
-  </nav>
+  <nav id="menu" class="menu" hidden></nav>
   <div id="bandeau" class="bandeau" hidden></div>
 </header>
 
@@ -37,18 +29,9 @@
 
 <!-- ================= ACCUEIL ================= -->
 <section id="vue-accueil" class="vue">
-  <h1>TP d'acquisition avec Arduino</h1>
-  <p>Branche le boîtier, clique sur <b>Connecter l'Arduino</b> : l'appli reconnaît le boîtier et ouvre la bonne page.</p>
-  <div class="tuiles">
-    <button class="tuile" data-vue="temp"><b>🌡️ Température</b><span>1 à 3 sondes, courbes θ = f(t)</span></button>
-    <button class="tuile" data-vue="pres"><b>🎈 Pression</b><span>Suivi P(t), loi de Boyle-Mariotte</span></button>
-    <button class="tuile" data-vue="son"><b>🔊 Intensité sonore</b><span>Niveau en dB, L = f(distance)</span></button>
-    <button class="tuile" data-vue="va"><b>⚡ Voltmètre-ampèremètre</b><span>Continu et alternatif, U = f(I)</span></button>
-    <button class="tuile" data-vue="vit"><b>📏 Vitesse du son</b><span>Écho ultrasonore, d = f(t)</span></button>
-    <button class="tuile" data-vue="mvt"><b>🚗 Mouvement</b><span>Position, vitesse, accélération (ultrasons)</span></button>
-    <button class="tuile" data-vue="tach"><b>⚙️ Tachymètre</b><span>Fréquence de rotation d'un moteur</span></button>
-    <button class="tuile" data-vue="vid"><b>🎬 Pointage vidéo</b><span>x(t), y(t), v, a, énergies (sans Arduino)</span></button>
-  </div>
+  <h1>EXAO Arduino <small>Lycée du Hainaut</small></h1>
+  <p class="info">Branche le boîtier, clique sur <b>Connecter l'Arduino</b> : l'appli reconnaît le boîtier et ouvre la bonne page.</p>
+  <div id="tuiles"></div>
   <button id="installer" class="secondaire" hidden>📲 Installer l'appli sur cet appareil</button>
 
   <details class="aide">
