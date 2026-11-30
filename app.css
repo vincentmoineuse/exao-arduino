@@ -58,3 +58,14 @@ td .sup{padding:1px 8px;margin:0;font-size:13px;color:var(--rouge)}
 .aide{margin-top:16px}
 @media (pointer:coarse){button{padding:11px 16px;font-size:16px}input,select{font-size:16px;padding:8px}}
 @media (max-width:560px){.titre span{display:none}.afficheur .valeur{font-size:44px}.graphe{height:260px}}
+
+.bouton-fichier{display:inline-block;padding:8px 14px;border:1px solid var(--bleu);border-radius:6px;background:var(--bleu);color:#fff;cursor:pointer;margin:3px 12px 3px 0}
+.bouton-fichier input{display:none}
+.vid-outils{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:8px 0}
+.vid-outils button.actif{outline:3px solid #f2b705}
+.vid-cadre{background:#111;border-radius:8px;overflow:hidden;text-align:center}
+#vid-canvas{display:block;max-width:100%;margin:0 auto;cursor:crosshair;touch-action:manipulation}
+.vid-nav{display:flex;align-items:center;gap:6px;margin:8px 0}
+.vid-nav input[type=range]{flex:1}
+.vid-cache{position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:.01;pointer-events:none}
+#vid-canvas{max-height:65vh;width:auto;height:auto}

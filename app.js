@@ -777,7 +777,219 @@ const tach = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach };
+/* =================== POINTAGE VIDÉO =================== */
+const vid = (() => {
+  const video = $('vid-video'), cv = $('vid-canvas'), g2 = cv.getContext('2d');
+  let images = [], k = 0, mode = 'point', echelle = [], origine = null, pts = [], calc = [], nomFichier = '', occupe = false, ordre = 0;
+  const ralenti = () => num($('vid-ralenti').value) || 1;
+
+  function consigne() {
+    const t = { echelle: `Cliquer sur les 2 extrémités de l'étalon (${echelle.length}/2).`, origine: "Cliquer sur le point choisi comme origine.",
+      point: echelle.length < 2 ? "Commencer par l'échelle (📏), puis pointer l'objet sur chaque image." : "Cliquer sur l'objet : le point est enregistré et la vidéo avance." }[mode];
+    $('vid-consigne').textContent = t;
+    ['echelle', 'origine', 'point'].forEach(m => $('vid-m-' + m).classList.toggle('actif', mode === m));
+  }
+  ['echelle', 'origine', 'point'].forEach(m => $('vid-m-' + m).onclick = () => { mode = m; if (m === 'echelle') echelle = []; consigne(); dessinerImage(); });
+
+  // ---- chargement et relevé des instants réels de chaque image (cadence souvent variable sur les téléphones)
+  $('vid-fichier').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (pts.length && !confirm('Charger une autre vidéo efface les points. Continuer ?')) { e.target.value = ''; return; }
+    nomFichier = f.name.replace(/\.[^.]+$/, '');
+    pts = []; echelle = []; origine = null; images = []; k = 0;
+    if (video.src) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(f);
+    $('vid-info').textContent = 'Chargement de la vidéo…';
+    try {
+      await new Promise((ok, ko) => { video.onloadeddata = ok; video.onerror = () => ko(new Error('format de vidéo non lu par ce navigateur')); });
+      await releverImages();
+    } catch (err) { $('vid-info').textContent = 'Erreur : ' + msg(err); return; }
+    cv.width = video.videoWidth; cv.height = video.videoHeight;
+    $('vid-curseur').max = images.length - 1;
+    $('vid-zone').hidden = false;
+    mode = 'echelle'; consigne();
+    await aller(0); dessiner();
+  };
+
+  async function releverImages() {
+    const d = video.duration;
+    if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) {
+      for (let t = 0; t < d; t += 1 / 30) images.push(+t.toFixed(5));
+      $('vid-info').textContent = `${images.length} images (cadence supposée 30 images/s : navigateur sans relevé des instants, utiliser Chrome ou Edge)`;
+      return;
+    }
+    const instants = new Set();
+    const lire = async (vitesse, jusqua) => {
+      video.playbackRate = vitesse; video.currentTime = 0;
+      await new Promise(r => video.onseeked = r);
+      let actif = true;
+      const cb = (now, md) => { instants.add(+md.mediaTime.toFixed(5)); if (actif) video.requestVideoFrameCallback(cb); };
+      video.requestVideoFrameCallback(cb);
+      await video.play();
+      await new Promise(r => {
+        const fin = () => { actif = false; video.pause(); r(); };
+        video.onended = fin;
+        if (jusqua) { const chk = () => video.currentTime >= jusqua ? fin() : (actif && setTimeout(chk, 50)); chk(); }
+      });
+      video.onended = null;
+    };
+    $('vid-info').textContent = 'Analyse de la cadence de la vidéo…';
+    await lire(1, Math.min(0.6, d));
+    const s = [...instants].sort((a, b) => a - b);
+    const ips = s.length > 2 ? (s.length - 1) / (s[s.length - 1] - s[0]) : 30;
+    const vitesse = Math.min(1, 40 / ips);          // lecture assez lente pour voir passer chaque image
+    $('vid-info').textContent = `Relevé des images (≈ ${Math.round(ips)} images/s, environ ${Math.ceil(d / vitesse)} s)…`;
+    instants.clear();
+    await lire(vitesse);
+    images = [...instants].sort((a, b) => a - b);
+    if (!images.length) throw new Error('aucune image lue');
+    // images manquées pendant la lecture : on comble les trous (instants intercalés à intervalle régulier)
+    if (images.length > 3) {
+      const ecarts = images.slice(1).map((t, i) => t - images[i]).sort((a, b) => a - b), dm = ecarts[Math.floor(ecarts.length / 2)];
+      const comble = [images[0]];
+      for (let i = 1; i < images.length; i++) {
+        const n = Math.round((images[i] - images[i - 1]) / dm);
+        for (let j = 1; j < n; j++) comble.push(+(images[i - 1] + j * (images[i] - images[i - 1]) / n).toFixed(5));
+        comble.push(images[i]);
+      }
+      images = comble;
+    }
+    const dt = images.length > 1 ? (images[images.length - 1] - images[0]) / (images.length - 1) : 0;
+    $('vid-info').textContent = `${nomFichier} — ${video.videoWidth} × ${video.videoHeight} px, ${images.length} images, ${fmt(d, 2)} s, ` +
+      `${fmt(dt ? 1 / dt : 0, 1)} images/s en moyenne. Les instants réels de chaque image sont utilisés.`;
+  }
+
+  async function aller(n) {
+    if (!images.length || occupe) return;
+    occupe = true;
+    k = Math.max(0, Math.min(images.length - 1, n));
+    const t = images[k], suiv = images[k + 1] ?? t + 0.02;
+    video.currentTime = t + Math.min(0.001, (suiv - t) / 4);
+    await new Promise(r => { const fin = () => { clearTimeout(to); r(); }; const to = setTimeout(fin, 600); video.onseeked = () => {
+      if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(fin); else fin(); setTimeout(fin, 150); }; });
+    occupe = false;
+    $('vid-curseur').value = k;
+    $('vid-pos').textContent = `image ${k + 1} / ${images.length} — t = ${fmt((t - images[0]) / ralenti(), 3)} s`;
+    dessinerImage();
+  }
+  $('vid-prem').onclick = () => aller(0);
+  $('vid-prec').onclick = () => aller(k - 1);
+  $('vid-suiv').onclick = () => aller(k + 1);
+  $('vid-curseur').oninput = e => aller(+e.target.value);
+  document.addEventListener('keydown', e => {
+    if (vue !== 'vid' || !images.length || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+    if (e.key === 'ArrowRight') { aller(k + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { aller(k - 1); e.preventDefault(); }
+  });
+
+  function dessinerImage() {
+    if (!cv.width) return;
+    g2.drawImage(video, 0, 0, cv.width, cv.height);
+    const u = Math.max(1, cv.width / (cv.clientWidth || cv.width));     // taille des repères en pixels de la vidéo
+    g2.lineWidth = 2 * u;
+    if (echelle.length) {
+      g2.strokeStyle = g2.fillStyle = '#f2b705';
+      g2.beginPath(); g2.moveTo(echelle[0].x, echelle[0].y); if (echelle[1]) g2.lineTo(echelle[1].x, echelle[1].y); g2.stroke();
+      echelle.forEach(p => { g2.beginPath(); g2.arc(p.x, p.y, 5 * u, 0, 7); g2.fill(); });
+      if (echelle[1]) { g2.font = `${14 * u}px system-ui`; g2.fillText(`${fmt(num($('vid-l').value), 2)} m`, (echelle[0].x + echelle[1].x) / 2 + 8 * u, (echelle[0].y + echelle[1].y) / 2 - 8 * u); }
+    }
+    const o = origineEff();
+    if (o) {
+      g2.strokeStyle = g2.fillStyle = '#00e5ff'; const L = 40 * u;
+      g2.beginPath(); g2.moveTo(o.x, o.y); g2.lineTo(o.x + L, o.y); g2.moveTo(o.x, o.y); g2.lineTo(o.x, o.y - L); g2.stroke();
+      g2.font = `${13 * u}px system-ui`; g2.fillText('x', o.x + L + 3 * u, o.y + 4 * u); g2.fillText('y', o.x - 4 * u, o.y - L - 4 * u);
+    }
+    pts.forEach(p => {
+      const ici = p.k === k;
+      g2.strokeStyle = ici ? '#ffeb3b' : '#ff3b30'; g2.lineWidth = (ici ? 3 : 2) * u;
+      const r = (ici ? 9 : 6) * u;
+      g2.beginPath(); g2.moveTo(p.x - r, p.y); g2.lineTo(p.x + r, p.y); g2.moveTo(p.x, p.y - r); g2.lineTo(p.x, p.y + r); g2.stroke();
+    });
+  }
+  const origineEff = () => origine || (pts.length ? { x: pts[0].x, y: pts[0].y } : null);
+
+  cv.addEventListener('click', async e => {
+    if (!images.length || occupe) return;
+    const r = cv.getBoundingClientRect();
+    const p = { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+    if (mode === 'echelle') {
+      echelle.push(p);
+      if (echelle.length === 2) { mode = origine ? 'point' : 'origine'; dessiner(); }
+      consigne(); dessinerImage(); return;
+    }
+    if (mode === 'origine') { origine = p; mode = 'point'; consigne(); dessiner(); dessinerImage(); return; }
+    const i = pts.findIndex(q => q.k === k);
+    const pt = { k, t: images[k], x: p.x, y: p.y, ordre: ++ordre };
+    if (i >= 0) pts[i] = pt; else { pts.push(pt); pts.sort((a, b) => a.t - b.t); }
+    dessiner();
+    if (k < images.length - 1) await aller(k + +$('vid-pas').value); else dessinerImage();
+  });
+  $('vid-annuler').onclick = () => { if (!pts.length) return; const der = pts.reduce((a, b) => b.ordre > a.ordre ? b : a); pts.splice(pts.indexOf(der), 1); dessiner(); aller(der.k); };
+  $('vid-raz').onclick = () => { if (pts.length && confirm('Effacer tous les points pointés ?')) { pts = []; dessiner(); dessinerImage(); } };
+  ['vid-l', 'vid-m', 'vid-g', 'vid-ralenti'].forEach(id => $(id).onchange = () => { dessiner(); dessinerImage(); if (images.length) aller(k); });
+  $('vid-courbe').onchange = () => dessiner();
+
+  function calculer() {
+    calc = [];
+    if (echelle.length < 2 || pts.length < 1) return;
+    const dpx = Math.hypot(echelle[1].x - echelle[0].x, echelle[1].y - echelle[0].y);
+    const L = num($('vid-l').value), m = (num($('vid-m').value) || 0) / 1000, g = num($('vid-g').value) || 9.81;
+    if (!(dpx > 0 && L > 0)) return;
+    const s = L / dpx, o = origineEff(), t0 = pts[0].t, rl = ralenti();
+    calc = pts.map(p => ({ t: (p.t - t0) / rl, x: (p.x - o.x) * s, y: (o.y - p.y) * s }));
+    const n = calc.length;
+    for (let i = 0; i < n; i++) {                   // vitesse : dérivée centrée (points voisins)
+      const a = calc[i - 1], b = calc[i + 1], q = calc[i];
+      if (a && b) { const dt = b.t - a.t; q.vx = (b.x - a.x) / dt; q.vy = (b.y - a.y) / dt; q.v = Math.hypot(q.vx, q.vy); }
+      else q.vx = q.vy = q.v = NaN;
+    }
+    for (let i = 0; i < n; i++) {                   // accélération : dérivée centrée de la vitesse
+      const a = calc[i - 1], b = calc[i + 1], q = calc[i];
+      if (a && b && isFinite(a.vx) && isFinite(b.vx)) { const dt = b.t - a.t; q.ax = (b.vx - a.vx) / dt; q.ay = (b.vy - a.vy) / dt; q.a = Math.hypot(q.ax, q.ay); }
+      else q.ax = q.ay = q.a = NaN;
+    }
+    calc.forEach(q => { q.ec = 0.5 * m * q.v * q.v; q.epp = m * g * q.y; q.em = q.ec + q.epp; });
+  }
+  $('vid-csv').onclick = () => { calculer(); exporterCSV('pointage_' + (nomFichier || 'video'),
+    ['t (s)', 'x (m)', 'y (m)', 'vx (m/s)', 'vy (m/s)', 'v (m/s)', 'ax (m/s²)', 'ay (m/s²)', 'a (m/s²)', 'Ec (J)', 'Epp (J)', 'Em (J)'],
+    calc.map(q => [q.t, q.x, q.y, q.vx, q.vy, q.v, q.ax, q.ay, q.a, q.ec, q.epp, q.em])); };
+
+  function dessiner() {
+    calculer();
+    const res = $('vid-res'), cb = $('vid-courbe').value;
+    remplirTableau('vid-thead', 'vid-tbody', ['t (s)', 'x (m)', 'y (m)', 'v (m/s)', 'a (m/s²)', 'Ec (J)', 'Epp (J)', 'Em (J)'],
+      calc.map(q => [fmt(q.t, 3), fmt(q.x, 3), fmt(q.y, 3), fmt(q.v, 2), fmt(q.a, 2), fmt(q.ec, 3), fmt(q.epp, 3), fmt(q.em, 3)]),
+      i => { pts.splice(i, 1); dessiner(); dessinerImage(); });
+    const lab = { x: 'x (m)', y: 'y (m)', vx: 'vx (m/s)', vy: 'vy (m/s)', v: 'v (m/s)', a: 'a (m/s²)' };
+    const ok = calc.filter(q => isFinite(q.v));
+    if (cb === 'traj') tracer($('vid-graphe'), { xlabel: 'x (m)', ylabel: 'y (m)', series: [{ couleur: '#c0392b', ligne: true, pts: calc.map(q => [q.x, q.y]) }] });
+    else if (cb === 'e') tracer($('vid-graphe'), { xlabel: 't (s)', ylabel: 'E (J)', series: [
+      { nom: 'Ec', couleur: '#c0392b', ligne: true, pts: ok.map(q => [q.t, q.ec]) },
+      { nom: 'Epp', couleur: '#1f4e8c', ligne: true, pts: ok.map(q => [q.t, q.epp]) },
+      { nom: 'Em', couleur: '#1b7a33', ligne: true, pts: ok.map(q => [q.t, q.em]) }] });
+    else tracer($('vid-graphe'), { xlabel: 't (s)', ylabel: lab[cb], series: [{ couleur: '#6a1b9a', ligne: true, pts: calc.map(q => [q.t, q[cb]]) }] });
+
+    if (echelle.length < 2) { res.innerHTML = "Définir l'échelle (📏) pour obtenir les positions en mètres."; res.hidden = !images.length; return; }
+    if (calc.length < 4) { res.hidden = true; return; }
+    const t = calc.map(q => q.t), rx = regression(t, calc.map(q => q.x));
+    const okv = calc.filter(q => isFinite(q.vy)), rvy = regression(okv.map(q => q.t), okv.map(q => q.vy)), rvx = regression(okv.map(q => q.t), okv.map(q => q.vx));
+    const em = ok.map(q => q.em), emm = moyenne(em);
+    const sg = v => v < 0 ? '−' : '+', r2 = r => r.r2.toFixed(3).replace('.', ',');
+    res.innerHTML = `${calc.length} points sur ${fmt(t[t.length - 1], 3)} s (temps réel${ralenti() > 1 ? `, ralenti × ${ralenti()} corrigé` : ''}).<br>` +
+      `x(t) : x = ${fmt(rx.a, 3)} × t ${sg(rx.b)} ${fmt(Math.abs(rx.b), 3)} (R² = ${r2(rx)}) → si c'est une droite, vx constante ≈ ${fmt(rx.a, 3)} m/s<br>` +
+      (rvx && rvy ? `vx(t) : pente ${fmt(rvx.a, 2)} m/s² — vy(t) : vy = ${fmt(rvy.a, 2)} × t ${sg(rvy.b)} ${fmt(Math.abs(rvy.b), 2)} (R² = ${r2(rvy)}) → ay ≈ <b>${fmt(rvy.a, 2)} m/s²</b> (chute libre : −g = −${fmt(num($('vid-g').value) || 9.81, 2)} m/s²)<br>` : '') +
+      (em.length >= 2 ? (() => {
+        const sd = Math.sqrt(moyenne(em.map(e => (e - emm) ** 2))), ec = ok.map(q => q.ec), dec = Math.max(...ec) - Math.min(...ec);
+        return `Énergie mécanique : Em = ${fmt(emm, 3)} J ± ${fmt(sd, 3)} J (écart-type), pendant que Ec varie de ${fmt(dec, 3)} J et Epp de ${fmt(Math.max(...ok.map(q => q.epp)) - Math.min(...ok.map(q => q.epp)), 3)} J. ` +
+          (dec > 0 && sd < 0.1 * dec ? 'Em reste pratiquement constante : les frottements sont négligeables (conversion Epp ↔ Ec).' : "Em varie nettement : frottements non négligeables, ou imprécision du pointage (zoomer, pointer plus soigneusement).");
+      })() : '');
+    res.hidden = false;
+  }
+  consigne();
+  return { ligne() {}, redessiner() { dessiner(); if (images.length) dessinerImage(); } };
+})();
+
+const modules = { temp, pres, son, va, vit, mvt, tach, vid };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });
