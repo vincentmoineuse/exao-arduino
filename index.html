@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 </head>
 <body>
 
@@ -346,7 +346,10 @@
     <div class="vid-outils">
       <button id="vid-m-echelle">📏 Échelle</button>
       <button id="vid-m-origine">✛ Origine</button>
+      <button id="vid-m-attache" hidden>📌 Point d'attache</button>
       <button id="vid-m-point" class="primaire">🎯 Pointer</button>
+      <button id="vid-suivi">🎨 Suivi automatique</button>
+      <label class="petit">tolérance <select id="vid-tol"><option value="45">serrée</option><option value="75" selected>moyenne</option><option value="110">large</option></select></label>
       <span class="petit" id="vid-consigne"></span>
     </div>
     <div class="vid-cadre"><canvas id="vid-canvas"></canvas></div>
@@ -369,14 +372,21 @@
     <label>Longueur étalon <input type="number" id="vid-l" step="0.01" min="0" value="1"> m</label>
     <label>Masse de l'objet <input type="number" id="vid-m" step="1" min="0" value="100"> g</label>
     <label>g = <input type="number" id="vid-g" step="0.01" value="9.81"> N/kg</label>
+    <br>
+    <label>Type de mouvement <select id="vid-type">
+      <option value="libre">Quelconque (chute, tir, glissement…)</option>
+      <option value="pendule">Pendule pesant</option>
+      <option value="ressort">Pendule élastique (ressort vertical)</option></select></label>
+    <label id="vid-zk" hidden>Raideur k <input type="number" id="vid-k" step="0.1" min="0" placeholder="calculée"> N/m</label>
+    <div class="petit" id="vid-aide-type"></div>
     <div class="petit">Axe x horizontal vers la droite, axe y vertical vers le haut, origine au point choisi. Énergie potentielle de pesanteur nulle à l'origine (Epp = m·g·y).</div>
   </fieldset>
 
   <div class="ligne">
     <label>Courbe <select id="vid-courbe">
       <option value="traj">Trajectoire y = f(x)</option><option value="x">x(t)</option><option value="y">y(t)</option>
-      <option value="vx">vx(t)</option><option value="vy">vy(t)</option><option value="v">v(t)</option><option value="a">a(t)</option>
-      <option value="e">Énergies Ec, Epp, Em (t)</option></select></label>
+      <option value="th" id="vid-opt-th" hidden>Angle θ(t)</option><option value="vx">vx(t)</option><option value="vy">vy(t)</option><option value="v">v(t)</option><option value="a">a(t)</option>
+      <option value="e">Énergies (t)</option></select></label>
     <button id="vid-csv">Exporter CSV</button>
   </div>
   <div class="resultat" id="vid-res" hidden></div>
@@ -393,7 +403,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="serial-polyfill.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

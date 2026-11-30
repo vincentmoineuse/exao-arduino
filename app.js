@@ -19,7 +19,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('exao.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('exao.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const fmt = (x, n) => (x == null || !isFinite(x)) ? '—' : x.toFixed(n).replace('.', ',');
+const fmt = (x, n) => (x == null || !isFinite(x)) ? '—' : (Math.abs(x) < 0.5 * 10 ** -n ? 0 : x).toFixed(n).replace('.', ',');
 const num = s => parseFloat(String(s).replace(',', '.'));
 const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
@@ -806,23 +806,24 @@ const tach = (() => {
 /* =================== POINTAGE VIDÉO =================== */
 const vid = (() => {
   const video = $('vid-video'), cv = $('vid-canvas'), g2 = cv.getContext('2d');
-  let images = [], k = 0, mode = 'point', echelle = [], origine = null, pts = [], calc = [], nomFichier = '', occupe = false, ordre = 0;
+  let images = [], k = 0, mode = 'point', echelle = [], origine = null, attache = null, pts = [], calc = [], nomFichier = '', occupe = false, ordre = 0;
   const ralenti = () => num($('vid-ralenti').value) || 1;
 
   function consigne() {
     const t = { echelle: `Cliquer sur les 2 extrémités de l'étalon (${echelle.length}/2).`, origine: "Cliquer sur le point choisi comme origine.",
+      attache: "Cliquer sur le point d'attache du fil (pivot du pendule).", suivi: "Cliquer au centre de la pastille de couleur collée sur l'objet.",
       point: echelle.length < 2 ? "Commencer par l'échelle (📏), puis pointer l'objet sur chaque image." : "Cliquer sur l'objet : le point est enregistré et la vidéo avance." }[mode];
     $('vid-consigne').textContent = t;
-    ['echelle', 'origine', 'point'].forEach(m => $('vid-m-' + m).classList.toggle('actif', mode === m));
+    ['echelle', 'origine', 'attache', 'point'].forEach(m => $('vid-m-' + m).classList.toggle('actif', mode === m));
   }
-  ['echelle', 'origine', 'point'].forEach(m => $('vid-m-' + m).onclick = () => { mode = m; if (m === 'echelle') echelle = []; consigne(); dessinerImage(); });
+  ['echelle', 'origine', 'attache', 'point'].forEach(m => $('vid-m-' + m).onclick = () => { if (suivi) return; mode = m; if (m === 'echelle') echelle = []; consigne(); dessinerImage(); });
 
   // ---- chargement et relevé des instants réels de chaque image (cadence souvent variable sur les téléphones)
   $('vid-fichier').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     if (pts.length && !confirm('Charger une autre vidéo efface les points. Continuer ?')) { e.target.value = ''; return; }
     nomFichier = f.name.replace(/\.[^.]+$/, '');
-    pts = []; echelle = []; origine = null; images = []; k = 0;
+    pts = []; echelle = []; origine = null; attache = null; images = []; k = 0;
     if (video.src) URL.revokeObjectURL(video.src);
     video.src = URL.createObjectURL(f);
     $('vid-info').textContent = 'Chargement de la vidéo…';
@@ -925,6 +926,11 @@ const vid = (() => {
       g2.beginPath(); g2.moveTo(o.x, o.y); g2.lineTo(o.x + L, o.y); g2.moveTo(o.x, o.y); g2.lineTo(o.x, o.y - L); g2.stroke();
       g2.font = `${13 * u}px system-ui`; g2.fillText('x', o.x + L + 3 * u, o.y + 4 * u); g2.fillText('y', o.x - 4 * u, o.y - L - 4 * u);
     }
+    if (attache && typeMvt() === 'pendule') {
+      g2.strokeStyle = g2.fillStyle = '#ff9800';
+      g2.beginPath(); g2.arc(attache.x, attache.y, 6 * u, 0, 7); g2.fill();
+      const pk = pts.find(p => p.k === k); if (pk) { g2.setLineDash([6 * u, 4 * u]); g2.beginPath(); g2.moveTo(attache.x, attache.y); g2.lineTo(pk.x, pk.y); g2.stroke(); g2.setLineDash([]); }
+    }
     pts.forEach(p => {
       const ici = p.k === k;
       g2.strokeStyle = ici ? '#ffeb3b' : '#ff3b30'; g2.lineWidth = (ici ? 3 : 2) * u;
@@ -935,7 +941,8 @@ const vid = (() => {
   const origineEff = () => origine || (pts.length ? { x: pts[0].x, y: pts[0].y } : null);
 
   cv.addEventListener('click', async e => {
-    if (!images.length || occupe) return;
+    if (!images.length || suivi) return;
+    while (occupe) await pause(30);                 // image en cours de chargement : on attend au lieu d'ignorer le clic
     const r = cv.getBoundingClientRect();
     const p = { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
     if (mode === 'echelle') {
@@ -944,6 +951,8 @@ const vid = (() => {
       consigne(); dessinerImage(); return;
     }
     if (mode === 'origine') { origine = p; mode = 'point'; consigne(); dessiner(); dessinerImage(); return; }
+    if (mode === 'attache') { attache = p; mode = 'point'; consigne(); dessiner(); dessinerImage(); return; }
+    if (mode === 'suivi') { lancerSuivi(p); return; }
     const i = pts.findIndex(q => q.k === k);
     const pt = { k, t: images[k], x: p.x, y: p.y, ordre: ++ordre };
     if (i >= 0) pts[i] = pt; else { pts.push(pt); pts.sort((a, b) => a.t - b.t); }
@@ -952,16 +961,102 @@ const vid = (() => {
   });
   $('vid-annuler').onclick = () => { if (!pts.length) return; const der = pts.reduce((a, b) => b.ordre > a.ordre ? b : a); pts.splice(pts.indexOf(der), 1); dessiner(); aller(der.k); };
   $('vid-raz').onclick = () => { if (pts.length && confirm('Effacer tous les points pointés ?')) { pts = []; dessiner(); dessinerImage(); } };
-  ['vid-l', 'vid-m', 'vid-g', 'vid-ralenti'].forEach(id => $(id).onchange = () => { dessiner(); dessinerImage(); if (images.length) aller(k); });
+  ['vid-l', 'vid-m', 'vid-g', 'vid-ralenti', 'vid-k'].forEach(id => $(id).onchange = () => { dessiner(); dessinerImage(); if (id === 'vid-ralenti' && images.length) aller(k); });
   $('vid-courbe').onchange = () => dessiner();
+  const typeMvt = () => $('vid-type').value;
+  $('vid-type').onchange = () => {
+    const t = typeMvt();
+    $('vid-m-attache').hidden = t !== 'pendule'; $('vid-zk').hidden = t !== 'ressort'; $('vid-opt-th').hidden = t !== 'pendule';
+    if (t !== 'pendule' && $('vid-courbe').value === 'th') $('vid-courbe').value = 'x';
+    $('vid-aide-type').textContent = {
+      libre: '',
+      pendule: "Pendule pesant : cliquer sur 📌 Point d'attache (pivot du fil), placer l'origine à la position d'équilibre (point le plus bas). L'appli calcule l'angle θ, la longueur L et la période T, comparée à T = 2π√(L/g).",
+      ressort: "Ressort vertical : la position d'équilibre est le milieu des oscillations. Energie potentielle élastique Epe = ½·k·Δl², avec Δl = allongement du ressort (m·g/k à l'équilibre). Si k n'est pas saisi, il est calculé à partir de la période : k = 4π²·m/T².",
+    }[t];
+    dessiner(); dessinerImage();
+  };
 
+  // ---- suivi automatique d'une pastille de couleur
+  const travail = document.createElement('canvas'), gt = travail.getContext('2d', { willReadFrequently: true });
+  let suivi = null;                                // { coul: [r,g,b], arret: bool }
+  function couleurAutour(p) {
+    travail.width = cv.width; travail.height = cv.height; gt.drawImage(video, 0, 0);
+    const r = 3, d = gt.getImageData(Math.max(0, Math.round(p.x) - r), Math.max(0, Math.round(p.y) - r), 2 * r + 1, 2 * r + 1).data;
+    const c = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { c[0] += d[i]; c[1] += d[i + 1]; c[2] += d[i + 2]; }
+    return c.map(v => v / (d.length / 4));
+  }
+  function chercher(coul, pres, rayon) {          // centre des pixels proches de la couleur, dans un carré autour de pres
+    const tol = +$('vid-tol').value, t2 = tol * tol;
+    const x0 = Math.max(0, Math.floor(pres.x - rayon)), y0 = Math.max(0, Math.floor(pres.y - rayon));
+    const w = Math.min(travail.width, Math.ceil(pres.x + rayon)) - x0, h = Math.min(travail.height, Math.ceil(pres.y + rayon)) - y0;
+    if (w <= 0 || h <= 0) return null;
+    const d = gt.getImageData(x0, y0, w, h).data, pas = rayon > 200 ? 2 : 1;
+    let sx = 0, sy = 0, n = 0;
+    for (let y = 0; y < h; y += pas) for (let x = 0; x < w; x += pas) {
+      const i = (y * w + x) * 4, dr = d[i] - coul[0], dg = d[i + 1] - coul[1], db = d[i + 2] - coul[2];
+      if (dr * dr + dg * dg + db * db < t2) { sx += x; sy += y; n++; }
+    }
+    return n >= 3 ? { x: x0 + sx / n, y: y0 + sy / n } : null;
+  }
+  async function lancerSuivi(p) {
+    suivi = { coul: couleurAutour(p), arret: false };
+    $('vid-suivi').textContent = '■ Arrêter le suivi'; $('vid-suivi').classList.add('actif');
+    let pres = p, depl = 20, perdu = false, n = 0;
+    const pas = +$('vid-pas').value;
+    while (!suivi.arret) {
+      travail.width = cv.width; travail.height = cv.height; gt.drawImage(video, 0, 0);
+      let q = chercher(suivi.coul, pres, Math.max(30, 3 * depl));
+      if (!q) q = chercher(suivi.coul, pres, Math.max(cv.width, cv.height));
+      if (!q) { perdu = true; break; }
+      depl = Math.hypot(q.x - pres.x, q.y - pres.y) || depl; pres = q;
+      const i = pts.findIndex(z => z.k === k), pt = { k, t: images[k], x: q.x, y: q.y, ordre: ++ordre };
+      if (i >= 0) pts[i] = pt; else { pts.push(pt); pts.sort((a, b) => a.t - b.t); }
+      n++;
+      $('vid-consigne').textContent = `Suivi automatique : ${n} points…`;
+      if (n % 10 === 0) dessiner();
+      if (k + pas > images.length - 1) break;
+      await aller(k + pas);
+    }
+    const arrete = suivi.arret; suivi = null;
+    $('vid-suivi').textContent = '🎨 Suivi automatique'; $('vid-suivi').classList.remove('actif');
+    dessiner(); dessinerImage();
+    $('vid-consigne').textContent = perdu ? `Pastille perdue à l'image ${k + 1} : la pointer à la main, ou relancer le suivi (tolérance plus large).`
+      : `Suivi terminé${arrete ? ' (arrêté)' : ''} : ${n} points. Vérifier les points et corriger à la main si besoin.`;
+    mode = 'point'; ['echelle', 'origine', 'attache', 'point'].forEach(m => $('vid-m-' + m).classList.toggle('actif', mode === m));
+  }
+  $('vid-suivi').onclick = () => {
+    if (suivi) { suivi.arret = true; return; }
+    if (!images.length) return;
+    mode = 'suivi'; ['echelle', 'origine', 'attache', 'point'].forEach(m => $('vid-m-' + m).classList.remove('actif'));
+    $('vid-consigne').textContent = "Cliquer au centre de la pastille de couleur collée sur l'objet : l'appli la suit seule d'image en image.";
+  };
+
+  function periode(t, s) {                         // période par les passages par la valeur moyenne (avec hystérésis)
+    const m = (Math.max(...s) + Math.min(...s)) / 2, A = (Math.max(...s) - Math.min(...s)) / 2, h = 0.15 * A;
+    if (!(A > 0)) return null;
+    const c = s.map(v => v - m), passages = [];
+    let etat = 0, dernier = 0;
+    for (let i = 0; i < c.length; i++) {
+      if (etat <= 0 && c[i] > h || etat >= 0 && c[i] < -h) {
+        if (etat !== 0) {                          // instant du passage par zéro, interpolé entre les deux mesures qui l'encadrent
+          let j = i; while (j > dernier && Math.sign(c[j - 1]) === Math.sign(c[i])) j--;
+          if (j > 0) passages.push(t[j - 1] + (t[j] - t[j - 1]) * (0 - c[j - 1]) / (c[j] - c[j - 1]));
+        }
+        etat = c[i] > 0 ? 1 : -1; dernier = i;
+      }
+    }
+    if (passages.length < 3) return null;
+    return { T: 2 * (passages[passages.length - 1] - passages[0]) / (passages.length - 1), n: (passages.length - 1) / 2, A };
+  }
+
+  let bilan = {};
   function calculer() {
-    calc = [];
+    calc = []; bilan = {};
     if (echelle.length < 2 || pts.length < 1) return;
     const dpx = Math.hypot(echelle[1].x - echelle[0].x, echelle[1].y - echelle[0].y);
     const L = num($('vid-l').value), m = (num($('vid-m').value) || 0) / 1000, g = num($('vid-g').value) || 9.81;
     if (!(dpx > 0 && L > 0)) return;
-    const s = L / dpx, o = origineEff(), t0 = pts[0].t, rl = ralenti();
+    const s = L / dpx, o = origineEff(), t0 = pts[0].t, rl = ralenti(), ty = typeMvt();
     calc = pts.map(p => ({ t: (p.t - t0) / rl, x: (p.x - o.x) * s, y: (o.y - p.y) * s }));
     const n = calc.length;
     for (let i = 0; i < n; i++) {                   // vitesse : dérivée centrée (points voisins)
@@ -974,42 +1069,88 @@ const vid = (() => {
       if (a && b && isFinite(a.vx) && isFinite(b.vx)) { const dt = b.t - a.t; q.ax = (b.vx - a.vx) / dt; q.ay = (b.vy - a.vy) / dt; q.a = Math.hypot(q.ax, q.ay); }
       else q.ax = q.ay = q.a = NaN;
     }
-    calc.forEach(q => { q.ec = 0.5 * m * q.v * q.v; q.epp = m * g * q.y; q.em = q.ec + q.epp; });
+    const t = calc.map(q => q.t);
+    if (ty === 'pendule' && attache) {
+      pts.forEach((p, i) => { calc[i].th = Math.atan2(p.x - attache.x, p.y - attache.y) * 180 / Math.PI; });
+      bilan.L = moyenne(pts.map(p => Math.hypot(p.x - attache.x, p.y - attache.y))) * s;
+      if (n >= 6) bilan.per = periode(t, calc.map(q => q.th));
+      bilan.Tth = 2 * Math.PI * Math.sqrt(bilan.L / g);
+    } else if (ty === 'pendule' && n >= 6) bilan.per = periode(t, calc.map(q => q.x));
+    if (ty === 'ressort' && n >= 6) {
+      bilan.per = periode(t, calc.map(q => q.y));
+      const ys = calc.map(q => q.y); bilan.yeq = (Math.max(...ys) + Math.min(...ys)) / 2;
+      const ks = num($('vid-k').value);
+      bilan.kSaisi = ks > 0;
+      bilan.k = ks > 0 ? ks : (bilan.per ? 4 * Math.PI ** 2 * m / bilan.per.T ** 2 : NaN);
+      bilan.Tth = ks > 0 ? 2 * Math.PI * Math.sqrt(m / ks) : NaN;
+    }
+    calc.forEach(q => {
+      q.ec = 0.5 * m * q.v * q.v; q.epp = m * g * q.y; q.em = q.ec + q.epp;
+      if (ty === 'ressort' && isFinite(bilan.k) && bilan.k > 0) {   // allongement : m·g/k à l'équilibre, plus grand quand la masse descend
+        const dl = m * g / bilan.k - (q.y - bilan.yeq);
+        q.epe = 0.5 * bilan.k * dl * dl; q.em += q.epe;
+      }
+    });
   }
-  $('vid-csv').onclick = () => { calculer(); exporterCSV('pointage_' + (nomFichier || 'video'),
-    ['t (s)', 'x (m)', 'y (m)', 'vx (m/s)', 'vy (m/s)', 'v (m/s)', 'ax (m/s²)', 'ay (m/s²)', 'a (m/s²)', 'Ec (J)', 'Epp (J)', 'Em (J)'],
-    calc.map(q => [q.t, q.x, q.y, q.vx, q.vy, q.v, q.ax, q.ay, q.a, q.ec, q.epp, q.em])); };
+  const colonnes = () => {
+    const ty = typeMvt(), c = [['t (s)', 't', 3], ['x (m)', 'x', 3], ['y (m)', 'y', 3]];
+    if (ty === 'pendule' && attache) c.push(['θ (°)', 'th', 1]);
+    c.push(['v (m/s)', 'v', 2], ['a (m/s²)', 'a', 2], ['Ec (J)', 'ec', 3], ['Epp (J)', 'epp', 3]);
+    if (ty === 'ressort') c.push(['Epe (J)', 'epe', 3]);
+    c.push(['Em (J)', 'em', 3]);
+    return c;
+  };
+  $('vid-csv').onclick = () => { calculer();
+    const c = colonnes(), ext = [['vx (m/s)', 'vx'], ['vy (m/s)', 'vy'], ['ax (m/s²)', 'ax'], ['ay (m/s²)', 'ay']];
+    exporterCSV('pointage_' + (nomFichier || 'video'), [...c.map(z => z[0]), ...ext.map(z => z[0])], calc.map(q => [...c.map(z => q[z[1]]), ...ext.map(z => q[z[1]])])); };
 
   function dessiner() {
     calculer();
-    const res = $('vid-res'), cb = $('vid-courbe').value;
-    remplirTableau('vid-thead', 'vid-tbody', ['t (s)', 'x (m)', 'y (m)', 'v (m/s)', 'a (m/s²)', 'Ec (J)', 'Epp (J)', 'Em (J)'],
-      calc.map(q => [fmt(q.t, 3), fmt(q.x, 3), fmt(q.y, 3), fmt(q.v, 2), fmt(q.a, 2), fmt(q.ec, 3), fmt(q.epp, 3), fmt(q.em, 3)]),
-      i => { pts.splice(i, 1); dessiner(); dessinerImage(); });
-    const lab = { x: 'x (m)', y: 'y (m)', vx: 'vx (m/s)', vy: 'vy (m/s)', v: 'v (m/s)', a: 'a (m/s²)' };
+    const res = $('vid-res'), cb = $('vid-courbe').value, ty = typeMvt(), c = colonnes();
+    remplirTableau('vid-thead', 'vid-tbody', c.map(z => z[0]), calc.map(q => c.map(z => fmt(q[z[1]], z[2]))), i => { pts.splice(i, 1); dessiner(); dessinerImage(); });
+    const lab = { x: 'x (m)', y: 'y (m)', th: 'θ (°)', vx: 'vx (m/s)', vy: 'vy (m/s)', v: 'v (m/s)', a: 'a (m/s²)' };
     const ok = calc.filter(q => isFinite(q.v));
     if (cb === 'traj') tracer($('vid-graphe'), { xlabel: 'x (m)', ylabel: 'y (m)', series: [{ couleur: '#c0392b', ligne: true, pts: calc.map(q => [q.x, q.y]) }] });
     else if (cb === 'e') tracer($('vid-graphe'), { xlabel: 't (s)', ylabel: 'E (J)', series: [
       { nom: 'Ec', couleur: '#c0392b', ligne: true, pts: ok.map(q => [q.t, q.ec]) },
       { nom: 'Epp', couleur: '#1f4e8c', ligne: true, pts: ok.map(q => [q.t, q.epp]) },
+      ...(ty === 'ressort' ? [{ nom: 'Epe', couleur: '#e67e22', ligne: true, pts: ok.filter(q => isFinite(q.epe)).map(q => [q.t, q.epe]) }] : []),
       { nom: 'Em', couleur: '#1b7a33', ligne: true, pts: ok.map(q => [q.t, q.em]) }] });
-    else tracer($('vid-graphe'), { xlabel: 't (s)', ylabel: lab[cb], series: [{ couleur: '#6a1b9a', ligne: true, pts: calc.map(q => [q.t, q[cb]]) }] });
+    else tracer($('vid-graphe'), { xlabel: 't (s)', ylabel: lab[cb], series: [{ couleur: '#6a1b9a', ligne: true, pts: calc.filter(q => isFinite(q[cb])).map(q => [q.t, q[cb]]) }] });
 
     if (echelle.length < 2) { res.innerHTML = "Définir l'échelle (📏) pour obtenir les positions en mètres."; res.hidden = !images.length; return; }
     if (calc.length < 4) { res.hidden = true; return; }
-    const t = calc.map(q => q.t), rx = regression(t, calc.map(q => q.x));
-    const okv = calc.filter(q => isFinite(q.vy)), rvy = regression(okv.map(q => q.t), okv.map(q => q.vy)), rvx = regression(okv.map(q => q.t), okv.map(q => q.vx));
+    const t = calc.map(q => q.t), sg = v => v < 0 ? '−' : '+', r2 = r => r.r2.toFixed(3).replace('.', ',');
     const em = ok.map(q => q.em), emm = moyenne(em);
-    const sg = v => v < 0 ? '−' : '+', r2 = r => r.r2.toFixed(3).replace('.', ',');
-    res.innerHTML = `${calc.length} points sur ${fmt(t[t.length - 1], 3)} s (temps réel${ralenti() > 1 ? `, ralenti × ${ralenti()} corrigé` : ''}).<br>` +
-      `x(t) : x = ${fmt(rx.a, 3)} × t ${sg(rx.b)} ${fmt(Math.abs(rx.b), 3)} (R² = ${r2(rx)}) → si c'est une droite, vx constante ≈ ${fmt(rx.a, 3)} m/s<br>` +
-      (rvx && rvy ? `vx(t) : pente ${fmt(rvx.a, 2)} m/s² — vy(t) : vy = ${fmt(rvy.a, 2)} × t ${sg(rvy.b)} ${fmt(Math.abs(rvy.b), 2)} (R² = ${r2(rvy)}) → ay ≈ <b>${fmt(rvy.a, 2)} m/s²</b> (chute libre : −g = −${fmt(num($('vid-g').value) || 9.81, 2)} m/s²)<br>` : '') +
-      (em.length >= 2 ? (() => {
-        const sd = Math.sqrt(moyenne(em.map(e => (e - emm) ** 2))), ec = ok.map(q => q.ec), dec = Math.max(...ec) - Math.min(...ec);
-        return `Énergie mécanique : Em = ${fmt(emm, 3)} J ± ${fmt(sd, 3)} J (écart-type), pendant que Ec varie de ${fmt(dec, 3)} J et Epp de ${fmt(Math.max(...ok.map(q => q.epp)) - Math.min(...ok.map(q => q.epp)), 3)} J. ` +
-          (dec > 0 && sd < 0.1 * dec ? 'Em reste pratiquement constante : les frottements sont négligeables (conversion Epp ↔ Ec).' : "Em varie nettement : frottements non négligeables, ou imprécision du pointage (zoomer, pointer plus soigneusement).");
-      })() : '');
-    res.hidden = false;
+    let txt = `${calc.length} points sur ${fmt(t[t.length - 1], 3)} s (temps réel${ralenti() > 1 ? `, ralenti × ${ralenti()} corrigé` : ''}).<br>`;
+    if (ty === 'libre') {
+      const rx = regression(t, calc.map(q => q.x));
+      const okv = calc.filter(q => isFinite(q.vy)), rvy = regression(okv.map(q => q.t), okv.map(q => q.vy)), rvx = regression(okv.map(q => q.t), okv.map(q => q.vx));
+      txt += `x(t) : x = ${fmt(rx.a, 3)} × t ${sg(rx.b)} ${fmt(Math.abs(rx.b), 3)} (R² = ${r2(rx)}) → si c'est une droite, vx constante ≈ ${fmt(rx.a, 3)} m/s<br>` +
+        (rvx && rvy ? `vx(t) : pente ${fmt(rvx.a, 2)} m/s² — vy(t) : vy = ${fmt(rvy.a, 2)} × t ${sg(rvy.b)} ${fmt(Math.abs(rvy.b), 2)} (R² = ${r2(rvy)}) → ay ≈ <b>${fmt(rvy.a, 2)} m/s²</b> (chute libre : −g = −${fmt(num($('vid-g').value) || 9.81, 2)} m/s²)<br>` : '');
+    } else {
+      const p = bilan.per;
+      if (ty === 'pendule') {
+        if (!attache) txt += "Cliquer sur 📌 Point d'attache pour obtenir l'angle θ, la longueur L et la période théorique.<br>";
+        else txt += `Longueur du pendule (attache - objet) : L = ${fmt(bilan.L, 3)} m. Amplitude : θmax ≈ ${p ? fmt(p.A, 1) : '—'}°.<br>`;
+      }
+      if (p) {
+        txt += `Période mesurée : <b>T = ${fmt(p.T, 3)} s</b> (sur ${fmt(p.n, 1)} oscillation${p.n >= 2 ? 's' : ''}).<br>`;
+        if (ty === 'pendule' && attache) txt += `Période théorique (petites oscillations) : T = 2π√(L/g) = ${fmt(bilan.Tth, 3)} s — écart ${fmt((p.T - bilan.Tth) / bilan.Tth * 100, 1)} %` +
+          (p.A > 20 ? ' (amplitude grande : la formule sous-estime un peu T)' : '') + '.<br>';
+        if (ty === 'ressort') txt += bilan.kSaisi
+          ? `Période théorique : T = 2π√(m/k) = ${fmt(bilan.Tth, 3)} s — écart ${fmt((p.T - bilan.Tth) / bilan.Tth * 100, 1)} %.<br>`
+          : `Raideur déduite de la période : k = 4π²·m/T² = <b>${fmt(bilan.k, 1)} N/m</b> (saisir k pour comparer à la période théorique).<br>`;
+      } else txt += 'Période : pointer au moins une oscillation et demie pour la mesurer.<br>';
+    }
+    if (em.length >= 2) {
+      const sd = Math.sqrt(moyenne(em.map(e => (e - emm) ** 2))), ec = ok.map(q => q.ec), dec = Math.max(...ec) - Math.min(...ec);
+      txt += `Énergie mécanique : Em = ${fmt(emm, 3)} J ± ${fmt(sd, 3)} J (écart-type), pendant que Ec varie de ${fmt(dec, 3)} J. ` +
+        (ty === 'ressort' && !isFinite(bilan.k) ? "Em incomplète tant que k n'est pas connu (Epe manquante). " :
+        dec > 0 && sd < 0.1 * dec ? 'Em reste pratiquement constante : les frottements sont négligeables (conversion entre énergies potentielle et cinétique).'
+          : "Em varie nettement : frottements non négligeables (amortissement), ou imprécision du pointage.");
+    }
+    res.innerHTML = txt; res.hidden = false;
   }
   consigne();
   return { ligne() {}, redessiner() { dessiner(); if (images.length) dessinerImage(); } };
