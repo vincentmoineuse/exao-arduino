@@ -17,8 +17,11 @@ Le boîtier branché est reconnu automatiquement à partir des lignes série (11
 | Ultrasons : vitesse du son (`vitesse_son.html` redirige vers l'onglet, pour le QR code) | `T;médiane;min;max;n` |
 | Ultrasons : mouvement (après la commande `MV1`, retour par `MV0`) | `X;temps_ms;echo_µs` |
 | Tachymètre | `R;f_impulsions_Hz;n` |
+| pH-mètre (en développement) | `H;pH;mV;n_points` et `CALH;pH1;mV1;pH2;mV2;pH3;mV3` (commandes `CA<pH>`, `CB<pH>`, `CC<pH>`, `RAZ`, `CAL`) |
 
-Programmes Arduino récents dans `sketchs/` : `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`.
+Programmes Arduino récents dans `sketchs/` : `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`, `ph_metre` (en développement).
+
+État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement, pointage vidéo) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
 
 Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
 

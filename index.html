@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
 
@@ -330,6 +330,55 @@
   <div class="tableau"><table><thead id="tach-thead"></thead><tbody id="tach-tbody"></tbody></table></div>
 </section>
 
+<!-- ================= pH-MÈTRE ================= -->
+<section id="vue-ph" class="vue" hidden>
+  <h1>pH-mètre</h1>
+  <p class="info">Sonde pH (kit Grove PH Sensor 110020291 ou carte pH analogique) sur A0, sketch <b>ph_metre</b>. Étalonner la sonde avec les solutions tampons avant la séance : l'étalonnage est gardé dans la carte Arduino. Rincer l'électrode à l'eau distillée entre deux solutions.</p>
+  <div class="afficheurs">
+    <div class="afficheur" style="--c:#2e7d32">
+      <div class="nom">pH</div>
+      <div class="valeur"><span id="ph-val">—</span></div>
+      <div class="detail" id="ph-detail"></div>
+    </div>
+  </div>
+
+  <details class="cadre" id="ph-cadre-etal">
+    <summary>Étalonnage de la sonde (professeur)</summary>
+    <ol class="petit">
+      <li>Électrode dans le tampon neutre, attendre « stable » : pH du tampon <input type="number" id="ph-ta" step="0.01" value="7.00"> <button id="ph-ca">Valider le point A</button></li>
+      <li>Rincer, électrode dans le tampon acide : pH <input type="number" id="ph-tb" step="0.01" value="4.01"> <button id="ph-cb">Valider le point B</button></li>
+      <li>Facultatif, pour les solutions basiques : pH <input type="number" id="ph-tc" step="0.01" value="10.01"> <button id="ph-cc">Valider le point C</button></li>
+    </ol>
+    <button id="ph-raz" class="danger">Effacer l'étalonnage</button>
+    <div class="petit" id="ph-cal">Points enregistrés dans la carte : connectez l'Arduino.</div>
+  </details>
+
+  <div class="ligne">
+    <label>Type de relevé
+      <select id="ph-mode"><option value="titr">Titrage : pH = f(V versé)</option><option value="tps">Suivi dans le temps : pH(t)</option></select></label>
+  </div>
+  <fieldset id="ph-ztitr">
+    <legend>Titrage pH-métrique</legend>
+    <label>Volume versé V <input type="number" id="ph-v" step="0.1" min="0"> mL</label>
+    <button id="ph-pt" class="primaire">+ Enregistrer le point</button>
+    <button id="ph-raz-titr" class="danger">Effacer tout</button>
+    <button id="ph-csv-titr">Exporter CSV</button>
+    <label>Courbe <select id="ph-courbe"><option value="ph">pH = f(V)</option><option value="d">dérivée dpH/dV</option></select></label>
+    <div class="petit">Agiter, attendre que le pH soit stable après chaque ajout. Resserrer les ajouts (0,2 à 0,5 mL) autour du saut de pH. Chaque point est la moyenne des 2 dernières secondes.</div>
+  </fieldset>
+  <fieldset id="ph-ztps" hidden>
+    <legend>Suivi pH(t)</legend>
+    <label>Un point toutes les <select id="ph-dt"><option>1</option><option selected>2</option><option>5</option><option>10</option><option>30</option></select> s</label>
+    <button id="ph-auto" class="primaire">▶ Démarrer</button>
+    <button id="ph-man">+ Point manuel</button>
+    <button id="ph-raz-tps" class="danger">Effacer tout</button>
+    <button id="ph-csv-tps">Exporter CSV</button>
+  </fieldset>
+  <div class="resultat" id="ph-res" hidden></div>
+  <canvas id="ph-graphe" class="graphe"></canvas>
+  <div class="tableau"><table><thead id="ph-thead"></thead><tbody id="ph-tbody"></tbody></table></div>
+</section>
+
 <!-- ================= POINTAGE VIDÉO ================= -->
 <section id="vue-vid" class="vue" hidden>
   <h1>Pointage vidéo</h1>
@@ -403,7 +452,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="serial-polyfill.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

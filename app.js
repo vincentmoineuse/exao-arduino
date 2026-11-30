@@ -7,6 +7,7 @@
      Vitesse du son       : "T;médiane_µs;min;max;n"   (temps aller-retour, n = mesures valides)
      Mouvement            : "X;temps_ms;echo_µs"        (même boîtier ultrasons, après la commande MV1 ; MV0 pour revenir)
      Tachymètre           : "R;f_impulsions_Hz;n"
+     pH-mètre             : "H;pH;tension_mV;n_points" et "CALH;pH1;mV1;pH2;mV2;pH3;mV3" (commandes CA<pH>, CB<pH>, CC<pH>, RAZ, CAL)
    Voltmètre-ampèremètre v2 : "M;...;sat;P;phi" (puissance active en W, déphasage en degrés ou NA)
    Commandes envoyées au voltmètre-ampèremètre : ZU, ZI, GU<gain>, GI<gain>, RAZ
    Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse */
@@ -25,28 +26,41 @@ const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
 /* =================== navigation =================== */
 // chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
-const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach' };
-const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre' };
+const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph' };
+const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre' };
 // pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
 const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
-  va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A' },
-  tach: { ico: '⚙️', nom: 'Tachymètre', c: '#37474f', dom: 'Électricité', txt: 'Fréquence de rotation d\'un moteur', cap: 'capteur IR ou Hall' },
-  mvt:  { ico: '🚗', nom: 'Mouvement', c: '#00695c', dom: 'Mécanique', txt: 'Position, vitesse, accélération', cap: 'boîtier ultrasons' },
-  vid:  { ico: '🎬', nom: 'Pointage vidéo', c: '#6a1b9a', dom: 'Mécanique', txt: 'x(t), y(t), v, a, énergies', cap: 'sans Arduino' },
+  va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A',
+          etat: 'test', note: "le boîtier n'est pas encore monté ; le sketch voltmetre_amperemetre_v2 (puissance active, déphasage) n'a été vérifié que sur des signaux simulés." },
+  tach: { ico: '⚙️', nom: 'Tachymètre', c: '#37474f', dom: 'Électricité', txt: 'Fréquence de rotation d\'un moteur', cap: 'capteur IR ou Hall',
+          etat: 'test', note: "capteur pas encore acheté ; le sketch tachymetre et la page n'ont été vérifiés qu'en simulation." },
+  mvt:  { ico: '🚗', nom: 'Mouvement', c: '#00695c', dom: 'Mécanique', txt: 'Position, vitesse, accélération', cap: 'boîtier ultrasons',
+          etat: 'test', note: "le mode rapide du sketch ultrasons_exao (25 mesures par seconde) n'a pas encore été essayé sur le boîtier." },
+  vid:  { ico: '🎬', nom: 'Pointage vidéo', c: '#6a1b9a', dom: 'Mécanique', txt: 'x(t), y(t), v, a, énergies', cap: 'sans Arduino',
+          etat: 'test', note: "validé sur des vidéos de synthèse ; reste à l'essayer sur de vraies vidéos de téléphone (précision du pointage, suivi automatique)." },
   pres: { ico: '🎈', nom: 'Pression', c: '#1f4e8c', dom: 'Mécanique', txt: 'Suivi P(t), loi de Boyle-Mariotte', cap: 'capteur MPX5700AP' },
   temp: { ico: '🌡️', nom: 'Température', c: '#c0392b', dom: 'Thermique', txt: '1 à 3 sondes, courbes θ = f(t)', cap: 'sondes DS18B20' },
   son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son' },
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
+  ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
+          etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
 };
+const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en développement', 'Page en cours de développement'] };
 (() => {                                           // construction du menu et des tuiles de l'accueil
   const cles = Object.keys(PAGES);
-  $('menu').innerHTML = cles.map(k => `<button data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i>${PAGES[k].court || PAGES[k].nom}</button>`).join('');
+  $('menu').innerHTML = cles.map(k => `<button data-vue="${k}" style="--c:${PAGES[k].c}"${PAGES[k].etat ? ` data-etat="${PAGES[k].etat}"` : ''}><i>${PAGES[k].ico}</i>${PAGES[k].court || PAGES[k].nom}</button>`).join('');
   const doms = [...new Set(cles.map(k => PAGES[k].dom).filter(Boolean))];
   $('tuiles').innerHTML = doms.map(d => `<div class="domaine">${d}</div><div class="tuiles">` +
-    cles.filter(k => PAGES[k].dom === d).map(k => `<button class="tuile" data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i><div><b>${PAGES[k].nom}</b><span>${PAGES[k].txt}</span><em>${PAGES[k].cap}</em></div></button>`).join('') +
+    cles.filter(k => PAGES[k].dom === d).map(k => `<button class="tuile" data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i><div><b>${PAGES[k].nom}</b><span>${PAGES[k].txt}</span><em>${PAGES[k].cap}</em>${PAGES[k].etat ? ` <em class="${PAGES[k].etat}">${ETATS[PAGES[k].etat][0]} ${ETATS[PAGES[k].etat][1]}</em>` : ''}</div></button>`).join('') +
     '</div>').join('');
   document.querySelector('#menu [data-vue=accueil]').classList.add('actif');
+  cles.filter(k => PAGES[k].etat).forEach(k => {      // bandeau d'état en haut des pages pas encore validées
+    const e = ETATS[PAGES[k].etat], d = document.createElement('div');
+    d.className = 'statut ' + PAGES[k].etat;
+    d.innerHTML = `<b>${e[0]} ${e[2]}</b> : ${PAGES[k].note} Les résultats sont à vérifier ; signaler tout problème au laboratoire.`;
+    $('vue-' + k).querySelector('h1').after(d);
+  });
 })();
 const ouvrirMenu = o => { $('menu').hidden = !o; $('page').setAttribute('aria-expanded', o); };
 $('page').onclick = e => { e.stopPropagation(); ouvrirMenu($('menu').hidden); };
@@ -150,6 +164,7 @@ function identifier(p) {
   if ((p[0] === 'M' && p.length >= 7) || (p[0] === 'CAL' && p.length >= 5)) return 'va';
   if (p[0] === 'X' && p.length >= 3) return 'mvt';
   if (p[0] === 'R' && p.length >= 3) return 'tach';
+  if ((p[0] === 'H' && p.length >= 4) || (p[0] === 'CALH' && p.length >= 7)) return 'ph';
   return null;
 }
 
@@ -1156,7 +1171,91 @@ const vid = (() => {
   return { ligne() {}, redessiner() { dessiner(); if (images.length) dessinerImage(); } };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach, vid };
+/* =================== pH-MÈTRE (en cours de développement) =================== */
+const ph = (() => {
+  let live = null, cal = null;
+  const hist = [], titr = [], tps = [];          // titr : {v, ph} ; tps : {t, ph}
+  const stable = () => { const r = recent(hist, 5000).filter(h => isFinite(h.ph)); return r.length >= 6 ? Math.max(...r.map(h => h.ph)) - Math.min(...r.map(h => h.ph)) : null; };
+  const phMoy = () => { const r = recent(hist, 2000).filter(h => isFinite(h.ph)); return r.length ? moyenne(r.map(h => h.ph)) : null; };
+
+  function ligne(p) {
+    if (p[0] === 'CALH') {
+      cal = [0, 1, 2].map(i => ({ ph: num(p[1 + 2 * i]), mv: num(p[2 + 2 * i]) })).map((c, i) => ({ ...c, nom: 'ABC'[i], ok: isFinite(c.ph) && isFinite(c.mv) }));
+      afficherCal(); return;
+    }
+    const v = num(p[1]), mv = num(p[2]), n = num(p[3]);
+    live = { ph: v, mv, n }; hist.push({ date: Date.now(), ph: v, mv }); if (hist.length > 20) hist.shift();
+    const s = stable();
+    $('ph-val').textContent = isFinite(v) ? fmt(phMoy() ?? v, 2) : '—';
+    $('ph-detail').innerHTML = (isFinite(v) ? '' : '<span class="alerte">sonde non étalonnée : faire au moins les points A (pH 7) et B (pH 4) ci-dessous</span> — ') +
+      `tension ${fmt(mv, 1)} mV` + (s == null ? '' : s < 0.03 ? ' — <b style="color:#1b7a33">● stable</b>' : ' — en évolution…');
+  }
+  function afficherCal() {
+    if (!cal) return;
+    const ok = cal.filter(c => c.ok);
+    let txt = 'Points enregistrés dans la carte : ' + (ok.length ? ok.map(c => `${c.nom} : pH ${fmt(c.ph, 2)} ↔ ${fmt(c.mv, 1)} mV`).join(' ; ') : 'aucun') + '.';
+    if (ok.length >= 2) {
+      const s = [...ok].sort((a, b) => a.ph - b.ph), pentes = [];
+      for (let i = 1; i < s.length; i++) pentes.push((s[i].mv - s[i - 1].mv) / (s[i].ph - s[i - 1].ph));
+      txt += ' Pente : ' + pentes.map(q => `${fmt(q, 1)} mV/pH (${fmt(Math.abs(q) / 59.16 * 100, 0)} % de la pente théorique de 59,16 mV/pH à 25 °C)`).join(' et ') +
+        '. ' + (pentes.every(q => Math.abs(q) / 59.16 > 0.9) ? 'Électrode en bon état.' : "Pente faible : sonde usée ou mal rincée, tampons douteux, ou gain de la carte d'adaptation différent (vérifier la cohérence des mesures).");
+    }
+    $('ph-cal').textContent = txt;
+  }
+  async function etalonner(slot) {
+    const pv = num($('ph-t' + slot.toLowerCase()).value);
+    if (!live) { alert("Connectez d'abord le boîtier pH-mètre."); return; }
+    if (!(pv > 0 && pv < 14)) { alert('Saisissez le pH du tampon (entre 0 et 14).'); return; }
+    const s = stable();
+    if (s == null || s >= 0.03) { if (!confirm("La mesure n'est pas encore stable. Valider quand même ce point ?")) return; }
+    envoyer('C' + slot + pv.toFixed(2));
+  }
+  ['A', 'B', 'C'].forEach(x => $('ph-c' + x.toLowerCase()).onclick = () => etalonner(x));
+  $('ph-raz').onclick = () => { if (confirm("Effacer l'étalonnage enregistré dans la carte ?")) envoyer('RAZ'); };
+
+  const mode = () => $('ph-mode').value;
+  $('ph-mode').onchange = () => { $('ph-ztitr').hidden = mode() !== 'titr'; $('ph-ztps').hidden = mode() !== 'tps'; dessiner(); };
+  $('ph-courbe').onchange = () => dessiner();
+  const lire = () => { const v = phMoy(); if (v == null) { alert(live ? "Sonde non étalonnée : faire l'étalonnage (points A et B)." : "Aucune mesure reçue : connectez le boîtier pH-mètre."); } return v; };
+  $('ph-pt').onclick = () => {
+    const v = num($('ph-v').value); if (!(v >= 0)) { alert('Saisissez le volume versé (mL).'); $('ph-v').focus(); return; }
+    const p = lire(); if (p == null) return;
+    const i = titr.findIndex(q => q.v === v); if (i >= 0) titr[i].ph = p; else titr.push({ v, ph: p });
+    titr.sort((a, b) => a.v - b.v); $('ph-v').value = ''; $('ph-v').focus(); dessiner();
+  };
+  function pointTps() { const p = lire(); if (p == null) return; tps.push({ t: tempsDepuis(tps), ph: p }); dessiner(); }
+  const auto = automate('ph-auto', 'ph-dt', pointTps);
+  $('ph-man').onclick = pointTps;
+  $('ph-raz-titr').onclick = () => { if (confirmerRaz(titr)) { titr.length = 0; dessiner(); } };
+  $('ph-raz-tps').onclick = () => { if (confirmerRaz(tps)) { auto.arreter(); tps.length = 0; dessiner(); } };
+  const derivee = () => titr.slice(1).map((q, i) => ({ v: (q.v + titr[i].v) / 2, d: (q.ph - titr[i].ph) / (q.v - titr[i].v) })).filter(q => isFinite(q.d));
+  $('ph-csv-titr').onclick = () => { const d = derivee(); exporterCSV('titrage_ph', ['V (mL)', 'pH', 'V milieu (mL)', 'dpH/dV (mL^-1)'], titr.map((q, i) => [q.v, q.ph, d[i] ? d[i].v : '', d[i] ? d[i].d : ''])); };
+  $('ph-csv-tps').onclick = () => exporterCSV('ph_temps', ['t (s)', 'pH'], tps.map(q => [q.t, q.ph]));
+
+  function dessiner() {
+    const res = $('ph-res');
+    if (mode() === 'titr') {
+      remplirTableau('ph-thead', 'ph-tbody', ['V (mL)', 'pH'], titr.map(q => [fmt(q.v, 2), fmt(q.ph, 2)]), i => { titr.splice(i, 1); dessiner(); });
+      const d = derivee();
+      if ($('ph-courbe').value === 'd') tracer($('ph-graphe'), { xlabel: 'V (mL)', ylabel: 'dpH/dV (mL⁻¹)', series: [{ couleur: '#6a1b9a', ligne: true, pts: d.map(q => [q.v, q.d]) }] });
+      else tracer($('ph-graphe'), { xlabel: 'V (mL)', ylabel: 'pH', x0: true, series: [{ couleur: '#2e7d32', ligne: true, pts: titr.map(q => [q.v, q.ph]) }] });
+      if (d.length >= 4) {
+        const m = d.reduce((a, b) => Math.abs(b.d) > Math.abs(a.d) ? b : a), i = d.indexOf(m);
+        const phE = (titr[i].ph + titr[i + 1].ph) / 2;
+        res.innerHTML = `Équivalence (maximum de |dpH/dV|) : <b>V<sub>E</sub> ≈ ${fmt(m.v, 2)} mL</b>, pH à l'équivalence ≈ ${fmt(phE, 2)}.<br>` +
+          `Saut de pH entre ${fmt(titr[i].v, 2)} et ${fmt(titr[i + 1].v, 2)} mL : ${fmt(titr[i].ph, 2)} → ${fmt(titr[i + 1].ph, 2)}. Pour plus de précision, resserrer les ajouts autour de V<sub>E</sub> ou utiliser la méthode des tangentes.`;
+        res.hidden = false;
+      } else res.hidden = true;
+    } else {
+      remplirTableau('ph-thead', 'ph-tbody', ['t (s)', 'pH'], tps.map(q => [fmt(q.t, 1), fmt(q.ph, 2)]), i => { tps.splice(i, 1); dessiner(); });
+      tracer($('ph-graphe'), { xlabel: 't (s)', ylabel: 'pH', series: [{ couleur: '#2e7d32', ligne: true, pts: tps.map(q => [q.t, q.ph]) }] });
+      res.hidden = true;
+    }
+  }
+  return { ligne, redessiner: dessiner };
+})();
+
+const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });
