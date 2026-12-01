@@ -842,10 +842,21 @@ const vid = (() => {
     if (video.src) URL.revokeObjectURL(video.src);
     video.src = URL.createObjectURL(f);
     $('vid-info').textContent = 'Chargement de la vidéo…';
+    const ext = (f.name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
     try {
-      await new Promise((ok, ko) => { video.onloadeddata = ok; video.onerror = () => ko(new Error('format de vidéo non lu par ce navigateur')); });
+      await new Promise((ok, ko) => {
+        const to = setTimeout(() => ko(new Error('format')), 10000);
+        video.onloadeddata = () => { clearTimeout(to); ok(); };
+        video.onerror = () => { clearTimeout(to); ko(new Error('format')); };
+      });
       await releverImages();
-    } catch (err) { $('vid-info').textContent = 'Erreur : ' + msg(err); return; }
+    } catch (err) {
+      $('vid-info').innerHTML = msg(err) !== 'format' ? 'Erreur : ' + msg(err) :
+        `<span class="alerte">Ce navigateur ne sait pas lire cette vidéo${ext ? ` (fichier .${ext})` : ''}.</span> ` +
+        `Chrome et Edge lisent les vidéos <b>MP4</b> (H.264), <b>WebM</b> et la plupart des <b>MOV</b> de téléphone, mais pas les <b>AVI</b>, WMV ou FLV. ` +
+        `Convertir d'abord la vidéo en MP4, par exemple avec <b>VLC</b> : menu Média › Convertir / Enregistrer › Ajouter le fichier › Convertir / Enregistrer › profil « Video - H.264 + MP3 (MP4) » › choisir le fichier de destination › Démarrer.`;
+      return;
+    }
     cv.width = video.videoWidth; cv.height = video.videoHeight;
     $('vid-curseur').max = images.length - 1;
     $('vid-zone').hidden = false;
