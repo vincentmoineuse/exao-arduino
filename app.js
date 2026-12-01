@@ -873,29 +873,36 @@ const vid = (() => {
     }
     const instants = new Set();
     const lire = async (vitesse, jusqua) => {
-      video.playbackRate = vitesse; video.currentTime = 0;
-      await new Promise(r => video.onseeked = r);
+      video.pause(); video.playbackRate = vitesse;
+      await new Promise(r => { const to = setTimeout(r, 1500); video.onseeked = () => { clearTimeout(to); r(); }; video.currentTime = 0; });
       let actif = true;
       const cb = (now, md) => { instants.add(+md.mediaTime.toFixed(5)); if (actif) video.requestVideoFrameCallback(cb); };
       video.requestVideoFrameCallback(cb);
-      await video.play();
       await new Promise(r => {
-        const fin = () => { actif = false; video.pause(); r(); };
+        let fini = false;
+        const fin = () => { if (fini) return; fini = true; actif = false; clearTimeout(garde); video.onended = null; video.pause(); r(); };
+        const garde = setTimeout(fin, ((jusqua || d) / vitesse + 5) * 1000);   // sécurité si la lecture ne se termine pas
         video.onended = fin;
-        if (jusqua) { const chk = () => video.currentTime >= jusqua ? fin() : (actif && setTimeout(chk, 50)); chk(); }
+        if (jusqua) { const chk = () => video.currentTime >= jusqua ? fin() : (!fini && setTimeout(chk, 50)); chk(); }
+        // la promesse de play() peut échouer si la vidéo se termine (ou est mise en pause) avant d'avoir démarré : sans gravité
+        video.play().catch(() => { if (video.ended || video.currentTime >= Math.min(jusqua || d, d) - 0.05) fin(); else setTimeout(() => video.play().catch(fin), 200); });
       });
-      video.onended = null;
     };
     $('vid-info').textContent = 'Analyse de la cadence de la vidéo…';
-    await lire(1, Math.min(0.6, d));
+    await lire(0.25, Math.min(0.4, d));             // lecture lente : cadence réelle même pour un ralenti à 240 images/s
     const s = [...instants].sort((a, b) => a - b);
     const ips = s.length > 2 ? (s.length - 1) / (s[s.length - 1] - s[0]) : 30;
-    const vitesse = Math.min(1, 40 / ips);          // lecture assez lente pour voir passer chaque image
+    const vitesse = Math.min(1, 24 / ips);          // lecture assez lente pour voir passer chaque image
+    const suivreAvance = setInterval(() => { $('vid-info').textContent = `Relevé des images (≈ ${Math.round(ips)} images/s) : ${Math.round(video.currentTime / d * 100)} %…`; }, 400);
     $('vid-info').textContent = `Relevé des images (≈ ${Math.round(ips)} images/s, environ ${Math.ceil(d / vitesse)} s)…`;
     instants.clear();
-    await lire(vitesse);
+    try { await lire(vitesse); } finally { clearInterval(suivreAvance); }
     images = [...instants].sort((a, b) => a - b);
-    if (!images.length) throw new Error('aucune image lue');
+    if (images.length < 2) {                       // relevé impossible : on suppose une cadence régulière
+      images = []; for (let t = 0; t < d; t += 1 / Math.round(ips || 30)) images.push(+t.toFixed(5));
+      $('vid-info').textContent = `${images.length} images (instants non relevés : cadence supposée régulière à ${Math.round(ips || 30)} images/s).`;
+      return;
+    }
     // images manquées pendant la lecture : on comble les trous (instants intercalés à intervalle régulier)
     if (images.length > 3) {
       const ecarts = images.slice(1).map((t, i) => t - images[i]).sort((a, b) => a - b), dm = ecarts[Math.floor(ecarts.length / 2)];
