@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body>
 
@@ -401,7 +401,7 @@
       <label class="petit">tolérance <select id="vid-tol"><option value="45">serrée</option><option value="75" selected>moyenne</option><option value="110">large</option></select></label>
       <span class="petit" id="vid-consigne"></span>
     </div>
-    <div class="vid-cadre"><canvas id="vid-canvas"></canvas></div>
+    <div class="vid-cadre"><div class="vid-pile"><video id="vid-video" muted playsinline preload="auto"></video><canvas id="vid-fond" hidden></canvas><canvas id="vid-canvas"></canvas></div></div>
     <div class="vid-nav">
       <button id="vid-prem" title="Première image">⏮</button>
       <button id="vid-prec" title="Image précédente">◀</button>
@@ -441,7 +441,6 @@
   <div class="resultat" id="vid-res" hidden></div>
   <canvas id="vid-graphe" class="graphe"></canvas>
   <div class="tableau"><table><thead id="vid-thead"></thead><tbody id="vid-tbody"></tbody></table></div>
-  <video id="vid-video" muted playsinline preload="auto" class="vid-cache"></video>
 </section>
 
 <p id="diag" class="diag"></p>
@@ -452,7 +451,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="serial-polyfill.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

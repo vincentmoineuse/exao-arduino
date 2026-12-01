@@ -838,8 +838,9 @@ const vid = (() => {
     const f = e.target.files[0]; if (!f) return;
     if (pts.length && !confirm('Charger une autre vidéo efface les points. Continuer ?')) { e.target.value = ''; return; }
     nomFichier = f.name.replace(/\.[^.]+$/, '');
-    pts = []; echelle = []; origine = null; attache = null; images = []; k = 0;
+    pts = []; echelle = []; origine = null; attache = null; images = []; k = 0; trames = null; trameCourante = null;
     if (video.src) URL.revokeObjectURL(video.src);
+    $('vid-zone').hidden = false;                   // la vidéo doit être affichée pour que le navigateur la décode
     video.src = URL.createObjectURL(f);
     $('vid-info').textContent = 'Chargement de la vidéo…';
     const ext = (f.name.match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
@@ -849,23 +850,150 @@ const vid = (() => {
         video.onloadeddata = () => { clearTimeout(to); ok(); };
         video.onerror = () => { clearTimeout(to); ko(new Error('format')); };
       });
-      await releverImages();
+      $('vid-info').textContent = 'Lecture des images de la vidéo…';
+      const dec = await decoderMP4(f).catch(() => null);
+      if (dec) {
+        trames = dec.trames; images = dec.pts;
+        const dt = (images[images.length - 1] - images[0]) / (images.length - 1);
+        $('vid-info').textContent = `${nomFichier} — ${video.videoWidth} × ${video.videoHeight} px, ${images.length} images, ${fmt(video.duration, 2)} s, ` +
+          `${fmt(1 / dt, 1)} images/s en moyenne. Toutes les images ont été décodées, avec leurs instants exacts.`;
+      } else await releverImages(f);
     } catch (err) {
+      $('vid-zone').hidden = true;
       $('vid-info').innerHTML = msg(err) !== 'format' ? 'Erreur : ' + msg(err) :
         `<span class="alerte">Ce navigateur ne sait pas lire cette vidéo${ext ? ` (fichier .${ext})` : ''}.</span> ` +
         `Chrome et Edge lisent les vidéos <b>MP4</b> (H.264), <b>WebM</b> et la plupart des <b>MOV</b> de téléphone, mais pas les <b>AVI</b>, WMV ou FLV. ` +
         `Convertir d'abord la vidéo en MP4, par exemple avec <b>VLC</b> : menu Média › Convertir / Enregistrer › Ajouter le fichier › Convertir / Enregistrer › profil « Video - H.264 + MP3 (MP4) » › choisir le fichier de destination › Démarrer.`;
       return;
     }
-    cv.width = video.videoWidth; cv.height = video.videoHeight;
+    const fond = $('vid-fond');
+    if (trames) { cv.width = fond.width = (await createImageBitmap(trames[0])).width; cv.height = fond.height = Math.round(cv.width * video.videoHeight / video.videoWidth); }
+    else { cv.width = video.videoWidth; cv.height = video.videoHeight; }
+    video.hidden = !!trames; fond.hidden = !trames;
     $('vid-curseur').max = images.length - 1;
     $('vid-zone').hidden = false;
     mode = 'echelle'; consigne();
     await aller(0); dessiner();
   };
 
-  async function releverImages() {
+  // ---- lecture du conteneur MP4 / MOV : instants exacts des images (stts, ctts, elst) et position des échantillons
+  async function lireMP4(f) {
+    const lire = async (pos, n) => new DataView(await f.slice(pos, pos + n).arrayBuffer());
+    const type = (dv, o) => String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+    let pos = 0, moov = null;                        // boîte moov au premier niveau (début ou fin de fichier)
+    while (pos + 8 <= f.size) {
+      const h = await lire(pos, 16); let taille = h.getUint32(0);
+      if (taille === 1) taille = Number(h.getBigUint64(8)); else if (taille === 0) taille = f.size - pos;
+      if (taille < 8) return null;
+      if (type(h, 4) === 'moov') { moov = await lire(pos, taille); break; }
+      pos += taille;
+    }
+    if (!moov) return null;
+    const M = moov, u32 = o => M.getUint32(o);
+    const enfants = (o, fin) => { const l = []; while (o + 8 <= fin) { let t = u32(o), e = 8; if (t === 1) { t = Number(M.getBigUint64(o + 8)); e = 16; } if (t < 8 || o + t > fin) break; l.push({ t: type(M, o + 4), d: o + e, f: o + t }); o += t; } return l; };
+    const trouver = (b, ...chemin) => { for (const n of chemin) { b = enfants(b.d, b.f).find(x => x.t === n); if (!b) return null; } return b; };
+    const mvhd = trouver({ d: 8, f: M.byteLength }, 'mvhd'), echMovie = mvhd ? u32(mvhd.d + (M.getUint8(mvhd.d) === 1 ? 20 : 12)) : 1000;
+    for (const trak of enfants(8, M.byteLength).filter(x => x.t === 'trak')) {
+      const hdlr = trouver(trak, 'mdia', 'hdlr'); if (!hdlr || type(M, hdlr.d + 8) !== 'vide') continue;
+      const mdhd = trouver(trak, 'mdia', 'mdhd'), stbl = trouver(trak, 'mdia', 'minf', 'stbl'); if (!mdhd || !stbl) return null;
+      const ech = u32(mdhd.d + (M.getUint8(mdhd.d) === 1 ? 20 : 12));
+      const stts = trouver(stbl, 'stts'); if (!stts) return null;
+      const dts = [], durees = []; let t = 0;
+      for (let i = 0, n = u32(stts.d + 4); i < n; i++) { const c = u32(stts.d + 8 + 8 * i), dl = u32(stts.d + 12 + 8 * i); for (let j = 0; j < c; j++) { dts.push(t); durees.push(dl); t += dl; } }
+      const N = dts.length, cts = new Array(N).fill(0), ctts = trouver(stbl, 'ctts');
+      if (ctts) { const v1 = M.getUint8(ctts.d) === 1; let k = 0;
+        for (let i = 0, n = u32(ctts.d + 4); i < n; i++) { const c = u32(ctts.d + 8 + 8 * i), o = v1 ? M.getInt32(ctts.d + 12 + 8 * i) : u32(ctts.d + 12 + 8 * i); for (let j = 0; j < c && k < N; j++) cts[k++] = o; } }
+      let decal = 0, avance = 0;
+      const elst = trouver(trak, 'edts', 'elst');
+      if (elst) { const v1 = M.getUint8(elst.d) === 1, n = u32(elst.d + 4), w = v1 ? 20 : 12;
+        for (let i = 0; i < n; i++) { const o = elst.d + 8 + w * i, du = v1 ? Number(M.getBigUint64(o)) : u32(o), mt = v1 ? Number(M.getBigInt64(o + 8)) : M.getInt32(o + 4);
+          if (mt === -1) avance += du / echMovie; else { decal = mt; break; } } }
+      const ptsEch = dts.map((d, i) => (d + cts[i] - decal) / ech + avance);
+      const piste = { N, ech, pts: ptsEch, durees: durees.map(d => d / ech) };
+      // description du codage (stsd) et position des échantillons (stsz, stsc, stco / co64, stss)
+      const stsd = trouver(stbl, 'stsd');
+      if (stsd) {
+        const e = stsd.d + 8, codecType = type(M, e + 4);
+        piste.largeur = M.getUint16(e + 8 + 24); piste.hauteur = M.getUint16(e + 8 + 26);
+        const cfg = enfants(e + 8 + 78, e + u32(e)).find(x => x.t === 'avcC' || x.t === 'hvcC');
+        if (cfg && cfg.t === 'avcC' && /^avc[13]$/.test(codecType)) {
+          const h2 = v => v.toString(16).padStart(2, '0');
+          piste.codec = 'avc1.' + h2(M.getUint8(cfg.d + 1)) + h2(M.getUint8(cfg.d + 2)) + h2(M.getUint8(cfg.d + 3));
+          piste.description = new Uint8Array(M.buffer.slice(M.byteOffset + cfg.d, M.byteOffset + cfg.f));
+        }
+      }
+      const stsz = trouver(stbl, 'stsz'), stsc = trouver(stbl, 'stsc'), stco = trouver(stbl, 'stco') || trouver(stbl, 'co64'), stss = trouver(stbl, 'stss');
+      if (piste.codec && stsz && stsc && stco) {
+        const taille1 = u32(stsz.d + 4), tailles = []; for (let i = 0; i < N; i++) tailles.push(taille1 || u32(stsz.d + 12 + 4 * i));
+        const co64 = type(M, stco.d - 4) === 'co64', nc = u32(stco.d + 4), blocs = [];
+        for (let i = 0; i < nc; i++) blocs.push(co64 ? Number(M.getBigUint64(stco.d + 8 + 8 * i)) : u32(stco.d + 8 + 4 * i));
+        const ns = u32(stsc.d + 4), pc = [];
+        for (let i = 0; i < ns; i++) pc.push([u32(stsc.d + 8 + 12 * i), u32(stsc.d + 12 + 12 * i)]);
+        const pos2 = []; let s = 0;
+        for (let c = 0; c < nc && s < N; c++) {
+          let par = pc[0][1]; for (const [premier, n] of pc) { if (c + 1 >= premier) par = n; else break; }
+          let o = blocs[c]; for (let j = 0; j < par && s < N; j++) { pos2.push(o); o += tailles[s++]; }
+        }
+        const cles = new Set(); if (stss) for (let i = 0, n = u32(stss.d + 4); i < n; i++) cles.add(u32(stss.d + 8 + 4 * i) - 1);
+        piste.echantillons = pos2.map((o, i) => ({ o, n: tailles[i], cle: stss ? cles.has(i) : true }));
+      }
+      return piste;
+    }
+    return null;
+  }
+  async function instantsMP4(f) {
+    const p = await lireMP4(f); if (!p) return null;
+    const pts = p.pts.filter(x => x > -1e-6).map(x => +Math.max(0, x).toFixed(5)).sort((a, b) => a - b);
+    return pts.length >= 2 ? pts : null;
+  }
+
+  // ---- décodage de toutes les images avec WebCodecs : indépendant du lecteur vidéo du navigateur,
+  //      qui n'arrive pas toujours à se positionner sur une image précise (vidéos à une seule image clé, images B…)
+  let trames = null, trameCourante = null;          // trames : une image JPEG (Blob) par image de la vidéo
+  async function decoderMP4(f) {
+    if (!('VideoDecoder' in window) || f.size > 400e6) return null;
+    const p = await lireMP4(f); if (!p || !p.echantillons || p.echantillons.length !== p.N) return null;
+    const conf = { codec: p.codec, codedWidth: p.largeur, codedHeight: p.hauteur, description: p.description };
+    try { if (!(await VideoDecoder.isConfigSupported(conf)).supported) return null; } catch (e) { return null; }
+    const pts = p.pts.map(x => +x.toFixed(5)), ordre = pts.map((x, i) => i).sort((a, b) => pts[a] - pts[b]);
+    const rang = new Map(ordre.map((i, r) => [Math.round(pts[i] * 1e6), r]));
+    const echelleR = Math.min(1, 1280 / p.largeur), W = Math.round(p.largeur * echelleR), H = Math.round(p.hauteur * echelleR);
+    const sortie = new Array(p.N), conversions = []; let erreur = null, recues = 0;
+    const dec = new VideoDecoder({
+      output: vf => {
+        const r = rang.get(vf.timestamp);
+        const oc = new OffscreenCanvas(W, H); oc.getContext('2d').drawImage(vf, 0, 0, W, H); vf.close();
+        if (r != null) conversions.push(oc.convertToBlob({ type: 'image/jpeg', quality: 0.92 }).then(b => { sortie[r] = b; }));
+        recues++; if (recues % 10 === 0) $('vid-info').textContent = `Décodage des images : ${recues} / ${p.N}…`;
+      },
+      error: e => { erreur = e; },
+    });
+    dec.configure(conf);
+    const donnees = await f.arrayBuffer();
+    for (let i = 0; i < p.N && !erreur; i++) {
+      const e = p.echantillons[i];
+      dec.decode(new EncodedVideoChunk({ type: e.cle ? 'key' : 'delta', timestamp: Math.round(pts[i] * 1e6), duration: Math.round(p.durees[i] * 1e6), data: new Uint8Array(donnees, e.o, e.n) }));
+      if (dec.decodeQueueSize > 30) await new Promise(r => setTimeout(r, 5));
+    }
+    try { await dec.flush(); } catch (e) { erreur = erreur || e; }
+    dec.close();
+    await Promise.all(conversions);
+    if (erreur || sortie.some(b => !b)) return null;
+    return { pts: ordre.map(i => Math.max(0, pts[i])), trames: sortie, W, H };
+  }
+
+  async function releverImages(f) {
     const d = video.duration;
+    try {
+      const tps = await instantsMP4(f);
+      if (tps) {
+        images = tps;
+        const dt = (images[images.length - 1] - images[0]) / (images.length - 1);
+        $('vid-info').textContent = `${nomFichier} — ${video.videoWidth} × ${video.videoHeight} px, ${images.length} images, ${fmt(d, 2)} s, ` +
+          `${fmt(1 / dt, 1)} images/s en moyenne. Instants exacts de chaque image lus dans le fichier.`;
+        return;
+      }
+    } catch (e) { /* conteneur non reconnu : relevé par lecture ci-dessous */ }
     if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) {
       for (let t = 0; t < d; t += 1 / 30) images.push(+t.toFixed(5));
       $('vid-info').textContent = `${images.length} images (cadence supposée 30 images/s : navigateur sans relevé des instants, utiliser Chrome ou Edge)`;
@@ -919,32 +1047,52 @@ const vid = (() => {
       `${fmt(dt ? 1 / dt : 0, 1)} images/s en moyenne. Les instants réels de chaque image sont utilisés.`;
   }
 
+  // déplacement vers l'image n : on attend la fin réelle du positionnement (qui peut être long sur une grande vidéo
+  // de téléphone) ; une demande faite pendant un déplacement est mémorisée et traitée ensuite (la plus récente gagne)
+  let cibleEnAttente = null;
   async function aller(n) {
-    if (!images.length || occupe) return;
+    if (!images.length) return;
+    n = Math.max(0, Math.min(images.length - 1, n));
+    if (occupe) { cibleEnAttente = n; return; }
     occupe = true;
-    k = Math.max(0, Math.min(images.length - 1, n));
-    const t = images[k], suiv = images[k + 1] ?? t + 0.02;
-    video.currentTime = t + Math.min(0.001, (suiv - t) / 4);
-    await new Promise(r => { const fin = () => { clearTimeout(to); r(); }; const to = setTimeout(fin, 600); video.onseeked = () => {
-      if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(fin); else fin(); setTimeout(fin, 150); }; });
-    occupe = false;
-    $('vid-curseur').value = k;
-    $('vid-pos').textContent = `image ${k + 1} / ${images.length} — t = ${fmt((t - images[0]) / ralenti(), 3)} s`;
+    try {
+      while (true) {
+        k = n; cibleEnAttente = null;
+        $('vid-curseur').value = k;
+        $('vid-pos').textContent = `image ${k + 1} / ${images.length} — chargement…`;
+        const t = images[k], suiv = images[k + 1] ?? t + 0.02;
+        if (trames) {                               // image décodée : affichage direct
+          const bm = await createImageBitmap(trames[k]);
+          if (trameCourante) trameCourante.close();
+          trameCourante = bm; $('vid-fond').getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
+        } else await new Promise(r => {
+          let fini = false; const fin = () => { if (!fini) { fini = true; clearTimeout(to); video.removeEventListener('seeked', vu); r(); } };
+          const vu = () => { if ('requestVideoFrameCallback' in video) { video.requestVideoFrameCallback(() => fin()); setTimeout(fin, 250); } else fin(); };
+          const to = setTimeout(fin, 8000);
+          video.addEventListener('seeked', vu);
+          video.currentTime = t + Math.min(0.001, (suiv - t) / 4);
+        });
+        if (cibleEnAttente == null || cibleEnAttente === k) break;
+        n = cibleEnAttente;
+      }
+    } finally { occupe = false; }
+    $('vid-pos').textContent = `image ${k + 1} / ${images.length} — t = ${fmt((images[k] - images[0]) / ralenti(), 3)} s`;
     dessinerImage();
   }
   $('vid-prem').onclick = () => aller(0);
-  $('vid-prec').onclick = () => aller(k - 1);
-  $('vid-suiv').onclick = () => aller(k + 1);
+  const visee = () => cibleEnAttente ?? k;           // image visée (en tenant compte d'un déplacement en cours)
+  $('vid-prec').onclick = () => aller(visee() - 1);
+  $('vid-suiv').onclick = () => aller(visee() + 1);
   $('vid-curseur').oninput = e => aller(+e.target.value);
   document.addEventListener('keydown', e => {
     if (vue !== 'vid' || !images.length || /INPUT|SELECT/.test(document.activeElement.tagName)) return;
-    if (e.key === 'ArrowRight') { aller(k + 1); e.preventDefault(); }
-    if (e.key === 'ArrowLeft') { aller(k - 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { aller(visee() + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { aller(visee() - 1); e.preventDefault(); }
   });
 
   function dessinerImage() {
     if (!cv.width) return;
-    g2.drawImage(video, 0, 0, cv.width, cv.height);
+    g2.clearRect(0, 0, cv.width, cv.height);      // la vidéo est affichée dessous : on ne dessine que les repères
     const u = Math.max(1, cv.width / (cv.clientWidth || cv.width));     // taille des repères en pixels de la vidéo
     g2.lineWidth = 2 * u;
     if (echelle.length) {
@@ -1012,36 +1160,58 @@ const vid = (() => {
   // ---- suivi automatique d'une pastille de couleur
   const travail = document.createElement('canvas'), gt = travail.getContext('2d', { willReadFrequently: true });
   let suivi = null;                                // { coul: [r,g,b], arret: bool }
+  // couleur de l'objet : pixel qui se distingue le plus du fond (couronne autour du clic), moyenné avec ses voisins
+  // de couleur proche — indispensable pour un petit objet (quelques pixels) que le clic ne touche pas exactement
   function couleurAutour(p) {
-    travail.width = cv.width; travail.height = cv.height; gt.drawImage(video, 0, 0);
-    const r = 3, d = gt.getImageData(Math.max(0, Math.round(p.x) - r), Math.max(0, Math.round(p.y) - r), 2 * r + 1, 2 * r + 1).data;
-    const c = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { c[0] += d[i]; c[1] += d[i + 1]; c[2] += d[i + 2]; }
-    return c.map(v => v / (d.length / 4));
+    travail.width = cv.width; travail.height = cv.height; gt.drawImage(trames ? trameCourante : video, 0, 0, cv.width, cv.height);
+    const R = 9, x0 = Math.max(0, Math.round(p.x) - R), y0 = Math.max(0, Math.round(p.y) - R);
+    const w = Math.min(travail.width - x0, 2 * R + 1), h = Math.min(travail.height - y0, 2 * R + 1), d = gt.getImageData(x0, y0, w, h).data;
+    const px = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; }, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const fond = [0, 0, 0]; let nf = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { const c = px(x, y); fond[0] += c[0]; fond[1] += c[1]; fond[2] += c[2]; nf++; }
+    fond.forEach((v, i) => fond[i] = v / nf);
+    let best = null, bd = -1; const cx = Math.round(p.x) - x0, cy = Math.round(p.y) - y0;
+    for (let y = Math.max(0, cy - 4); y <= Math.min(h - 1, cy + 4); y++) for (let x = Math.max(0, cx - 4); x <= Math.min(w - 1, cx + 4); x++) { const c = px(x, y), e = dist(c, fond); if (e > bd) { bd = e; best = c; } }
+    const m = [0, 0, 0]; let n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = px(x, y); if (dist(c, best) < bd / 2) { m[0] += c[0]; m[1] += c[1]; m[2] += c[2]; n++; } }
+    return m.map(v => v / n);
   }
-  function chercher(coul, pres, rayon) {          // centre des pixels proches de la couleur, dans un carré autour de pres
+  // recherche de l'objet : parmi les pixels de couleur proche dans un carré autour de la position prévue,
+  // on prend le plus proche de cette position, puis le centre des pixels voisins à l'échelle de l'objet
+  // (on évite ainsi d'être attiré par d'autres zones de même couleur ailleurs dans l'image)
+  function chercher(coul, pres, rayon, rObj) {
     const tol = +$('vid-tol').value, t2 = tol * tol;
     const x0 = Math.max(0, Math.floor(pres.x - rayon)), y0 = Math.max(0, Math.floor(pres.y - rayon));
     const w = Math.min(travail.width, Math.ceil(pres.x + rayon)) - x0, h = Math.min(travail.height, Math.ceil(pres.y + rayon)) - y0;
     if (w <= 0 || h <= 0) return null;
-    const d = gt.getImageData(x0, y0, w, h).data, pas = rayon > 200 ? 2 : 1;
-    let sx = 0, sy = 0, n = 0;
-    for (let y = 0; y < h; y += pas) for (let x = 0; x < w; x += pas) {
+    const d = gt.getImageData(x0, y0, w, h).data, ok = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4, dr = d[i] - coul[0], dg = d[i + 1] - coul[1], db = d[i + 2] - coul[2];
-      if (dr * dr + dg * dg + db * db < t2) { sx += x; sy += y; n++; }
+      if (dr * dr + dg * dg + db * db < t2) ok.push([x0 + x, y0 + y]);
     }
-    return n >= 3 ? { x: x0 + sx / n, y: y0 + sy / n } : null;
+    if (!ok.length) return null;
+    let pp = ok[0], dm = Infinity;
+    for (const q of ok) { const e = (q[0] - pres.x) ** 2 + (q[1] - pres.y) ** 2; if (e < dm) { dm = e; pp = q; } }
+    const r2 = (2 * rObj + 2) ** 2; let sx = 0, sy = 0, n = 0;
+    for (const q of ok) if ((q[0] - pp[0]) ** 2 + (q[1] - pp[1]) ** 2 <= r2) { sx += q[0]; sy += q[1]; n++; }
+    return { x: sx / n, y: sy / n, n };
   }
+
   async function lancerSuivi(p) {
     suivi = { coul: couleurAutour(p), arret: false };
     $('vid-suivi').textContent = '■ Arrêter le suivi'; $('vid-suivi').classList.add('actif');
-    let pres = p, depl = 20, perdu = false, n = 0;
+    const q0 = chercher(suivi.coul, p, 12, 12);      // taille de l'objet (rayon en pixels) d'après sa tache de couleur
+    const rObj = Math.max(2, Math.sqrt((q0 ? q0.n : 12) / Math.PI));
+    let pres = q0 || p, vit = { x: 0, y: 0 }, perdu = false, n = 0;
     const pas = +$('vid-pas').value;
     while (!suivi.arret) {
-      travail.width = cv.width; travail.height = cv.height; gt.drawImage(video, 0, 0);
-      let q = chercher(suivi.coul, pres, Math.max(30, 3 * depl));
-      if (!q) q = chercher(suivi.coul, pres, Math.max(cv.width, cv.height));
+      travail.width = cv.width; travail.height = cv.height; gt.drawImage(trames ? trameCourante : video, 0, 0, cv.width, cv.height);
+      const prevu = n ? { x: pres.x + vit.x, y: pres.y + vit.y } : pres;   // position prévue d'après la vitesse
+      let q = chercher(suivi.coul, prevu, Math.max(6 * rObj, 15, 1.5 * Math.hypot(vit.x, vit.y)), rObj);
+      if (!q) q = chercher(suivi.coul, prevu, Math.max(cv.width, cv.height) / 4, rObj);
       if (!q) { perdu = true; break; }
-      depl = Math.hypot(q.x - pres.x, q.y - pres.y) || depl; pres = q;
+      if (n) vit = { x: q.x - pres.x, y: q.y - pres.y };
+      pres = q;
       const i = pts.findIndex(z => z.k === k), pt = { k, t: images[k], x: q.x, y: q.y, ordre: ++ordre };
       if (i >= 0) pts[i] = pt; else { pts.push(pt); pts.sort((a, b) => a.t - b.t); }
       n++;
