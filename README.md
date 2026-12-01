@@ -21,7 +21,7 @@ Le boîtier branché est reconnu automatiquement à partir des lignes série (11
 
 Programmes Arduino récents dans `sketchs/` : `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`, `ph_metre` (en développement).
 
-État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement, pointage vidéo) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
+État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
 
 Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
 

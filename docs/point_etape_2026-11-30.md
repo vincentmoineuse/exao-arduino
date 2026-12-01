@@ -1,4 +1,4 @@
-# Appli EXAO Arduino — point d'étape (30 novembre 2026, mis à jour le soir)
+# Appli EXAO Arduino — point d'étape (mis à jour le 1er décembre 2026)
 
 Laboratoire de physique-chimie, cité scolaire du Hainaut (Valenciennes) — Vincent Moineuse, technicien de recherche et formation.
 Résumé de la conversation du 26 au 30 novembre 2026 : regroupement des TP Arduino dans une appli unique, nouveaux capteurs, pointage vidéo.
@@ -29,7 +29,7 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 | Électricité | ⚡ Voltmètre-ampèremètre 🧪 | Grove ±5 A AC/DC 101020615 (A0) + diviseur à point milieu 150 k / 20 k / 20 k (A1) | `voltmetre_amperemetre_v2` | `M;Umoy;Ueff;Imoy;Ieff;f;sat;P;phi` + `CAL;zU;zI;gU;gI` | Calculs validés sur signaux simulés ; **boîtier pas encore monté** |
 | Électricité | ⚙️ Tachymètre 🧪 | Capteur IR réfléchissant Grove (sortie numérique) ou capteur Hall + aimant, sur D2 | `tachymetre` | `R;f_impulsions_Hz;n` | **Capteur à acheter**, boîtier à faire |
 | Mécanique | 🚗 Mouvement 🧪 | Télémètre ultrasons Grove 101020010 (D7) | `ultrasons_exao` (commande `MV1` / `MV0`) | `X;temps_ms;echo_µs` | Testé en simulation, **à tester en vrai** |
-| Mécanique | 🎬 Pointage vidéo 🧪 | Aucun (vidéo importée depuis un téléphone) | — | — | Testé sur 3 vidéos de synthèse |
+| Mécanique | 🎬 Pointage vidéo | Aucun (vidéo importée depuis un téléphone) | — | — | **Validé** (01/12) : vidéos du labo et vidéo filmée au smartphone |
 | Mécanique | 🎈 Pression | Grove MPX5700AP 110020248 (A0) | `pression` | `P;kPa;CAN` | Page OK ; **boîtier validé** (cotes OK, 30/11) |
 | Thermique | 🌡️ Température | 1 à 3 sondes étanches Grove DS18B20 101990019 (D2, D3, D4) | `temperature_3sondes` | `T;T1;T2;T3` (`NA` si absente) | Validé en vrai (« parfait », 18/11) |
 | Signaux | 🔊 Intensité sonore | Grove Loudness Sensor (A0) | `intensite_sonore` | `S;rms;crête_à_crête;moyenne` | Livré le 12/11, non retesté depuis |
@@ -49,6 +49,8 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
   - pointage au clic avec avance automatique, ou **suivi automatique d'une pastille de couleur** (tolérance réglable) ;
   - x, y, vx, vy, v, a, Ec, Epp, Em ; trajectoire, courbes, bilan d'énergie, CSV ;
   - type de mouvement : quelconque (vx, ay comparé à −g), **pendule pesant** (point d'attache, θ(t), L, T comparée à 2π√(L/g)), **ressort vertical** (Epe = ½·k·Δl², T comparée à 2π√(m/k) ou k déduit de T).
+  - Décodage de toutes les images par l'appli (WebCodecs) à partir du conteneur MP4 / MOV, avec les instants exacts lus dans le fichier : indispensable pour les vidéos à une seule image clé (ex. anciennes vidéos du labo, MP4 renommés en .avi), sur lesquelles le lecteur de Chrome restait figé. Repli sur le lecteur du navigateur pour les autres formats (WebM).
+  - Les vrais AVI, WMV, FLV ne sont pas lus par Chrome/Edge : conversion en MP4 avec VLC (message explicatif dans l'appli).
   - Tests : tir parabolique vx = 1,000 m/s, ay = −9,87 m/s² ; pendule L = 0,899 m, T = 1,909 s pour 1,902 s théorique ; ressort T = 0,628 s, k = 20,0 N/m, Em constante.
 - **Pression** : unités hPa / kPa / bar, étalonnage à l'air libre, Boyle-Mariotte P = f(1/V) avec volume mort et P×V, suivi P(t).
 - **Température** : 3 cartes avec noms modifiables, relevé automatique ou manuel, courbes θ = f(t).
@@ -74,7 +76,6 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 1. `ultrasons_exao` : vitesse du son d'abord (aucune régression), puis mouvement (chariot ou main qui recule).
 2. `voltmetre_amperemetre_v2` : quand le boîtier V/A sera monté (souder le diviseur, acheter les douilles bananes et donner leur diamètre, vérifier l'orientation du capteur de courant, étalonner chaque carte).
 3. Tachymètre : acheter le capteur IR réfléchissant Grove (ou un capteur Hall) et des pastilles ; envoyer cotes ou photo pour le boîtier.
-4. Pointage vidéo sur une vraie vidéo de téléphone : précision au doigt, suivi automatique avec une gommette de couleur vive.
 5. pH-mètre : quand la sonde sera achetée (vérifier le stock du kit Grove 110020291), tester le sketch `ph_metre`, l'étalonnage et un titrage.
 
 (Boîtier pression : cotes vérifiées et validées le 30/11.)
@@ -85,7 +86,7 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 |---|---|---|
 | **Capteur à effet Hall linéaire** | Champ magnétique d'une bobine, B ∝ I (MELEC, groupement 2) | Un modèle linéaire rapide pourrait aussi servir de tachymètre (seuil logiciel). |
 | **Capteur Sharp GP2Y0A21YK** (déjà au labo, Grove 101020042) | 2ᵉ source pour Mouvement (10–80 cm, ~25 mesures/s) | Ne convient pas au tachymètre (38 ± 10 ms par mesure). Sortie non linéaire → étalonnage dans l'appli. Le pendule est désormais traité en pointage vidéo. |
-| **Loupe / zoom** sur le pointage vidéo | Précision au doigt sur tablette | À faire si le test réel le montre utile. |
+| **Loupe / zoom** sur le pointage vidéo | Précision au doigt sur tablette | Pas nécessaire au premier essai sur smartphone ; à faire si les élèves en ont besoin. |
 | **Pression différentielle de petite plage** (±2 kPa, 2 embouts) | Venturi, débit, vitesse d'écoulement (groupement 1, terminale) | Le MPX5700AP est trop grossier (≈ 7,6 hPa par pas). |
 | **Accéléromètre Grove LIS3DHTR** (114020121, ≈ 3,50 € HT) | Accélérations, oscillations | |
 | **Dynamomètre** (cellule de force + HX711) | Archimède, moment d'une force, centre de gravité (1ʳᵉ, groupement 1) | |
