@@ -2,7 +2,7 @@
    Lignes reçues de l'Arduino (une par mesure) :
      Température 3 sondes : "T;T1;T2;T3"              (°C, "NA" si sonde absente)
      Pression             : "P;pression_kPa;CAN"
-     Intensité sonore     : "S;rms;crete_a_crete;moyenne"   (unités du CAN)
+     Intensité sonore     : "S;moyenne;max;min" (enveloppe, sketch du 01/12/2026 ; ancien "S;rms;crête;moyenne" encore accepté)
      Voltmètre-ampèremètre: "M;Umoy;Ueff;Imoy;Ieff;f;sat" et "CAL;zU;zI;gU;gI"
      Vitesse du son       : "T;médiane_µs;min;max;n"   (temps aller-retour, n = mesures valides)
      Mouvement            : "X;temps_ms;echo_µs"        (même boîtier ultrasons, après la commande MV1 ; MV0 pour revenir)
@@ -430,40 +430,60 @@ const pres = (() => {
 })();
 
 /* =================== INTENSITÉ SONORE =================== */
+// Sketch du 01/12/2026 : le module donne l'enveloppe du son ; ligne "S;moyenne;max;min" toutes les 0,1 s.
+// L = 20·log10(enveloppe − silence) + constante d'étalonnage (sonomètre). Le silence est à mesurer à chaque séance.
+// Compatibilité avec l'ancien sketch ("S;rms;crête_à_crête;moyenne") : L = 20·log10(rms) + constante.
 const son = (() => {
-  let K = store.get('son.K', null), live = null;
-  const hist = [], pd = [], tps = [];           // pd : {d, L} ; tps : {t, L}
-  const niveau = rms => rms > 0 ? 20 * Math.log10(rms) + (K ?? 0) : null;
-  const Lmoy = () => { const r = recent(hist, 1000).map(h => h.rms).filter(v => v > 0); return r.length ? niveau(Math.sqrt(moyenne(r.map(v => v * v)))) : null; };
+  let K = store.get('son.K2', null), z0 = null, ancien = false;
+  const hist = [], pd = [], tps = [];           // hist : {date, v (enveloppe ou rms), max} ; pd : {d, L} ; tps : {t, L}
+  const brut = () => { const r = recent(hist, 1000); return r.length ? moyenne(r.map(h => h.v)) : null; };   // moyenne glissante ~ 1 s
+  const ampl = e => ancien ? e : e - (z0 ?? 0);
+  const niveau = e => 20 * Math.log10(Math.max(ampl(e), 0.5)) + (K ?? 0);
+  const pret = () => ancien || z0 != null;
+  const Lmoy = () => { const e = brut(); return e == null || !pret() ? null : niveau(e); };
 
   function ligne(p) {
-    const rms = num(p[1]), pp = num(p[2]); if (!isFinite(rms)) return;
-    live = { rms, pp }; hist.push({ date: Date.now(), rms }); if (hist.length > 40) hist.shift();
-    const L = Lmoy();
-    $('son-val').textContent = fmt(L, 1);
-    $('son-detail').innerHTML = `${K == null ? '<span class="alerte">non étalonné (niveau relatif)</span> — ' : ''}valeur efficace ${fmt(rms, 1)} — crête à crête ${fmt(pp, 0)} (unités du CAN)` +
-      (pp >= 1000 ? ' — <span class="alerte">saturation : baisser le gain (potentiomètre) ou s\'éloigner</span>' : '');
+    const a = num(p[1]), b = num(p[2]), c = num(p[3]); if (![a, b, c].every(isFinite)) return;
+    ancien = !(c <= a && a <= b);                 // nouveau format : min ≤ moyenne ≤ max
+    const v = a, max = ancien ? b : b;           // ancien : rms et crête à crête ; nouveau : enveloppe moyenne et max
+    hist.push({ date: Date.now(), v, max }); if (hist.length > 40) hist.shift();
+    const e = brut(), A = ampl(e);
+    $('son-val').textContent = pret() ? fmt(niveau(e), 1) : '—';
+    if (ancien) {
+      $('son-detail').innerHTML = `<span class="alerte">ancien sketch : téléverser la version du 01/12 (enveloppe)</span> — valeur efficace ${fmt(a, 1)}, crête à crête ${fmt(b, 0)}`;
+      return;
+    }
+    $('son-detail').innerHTML = (K == null ? '<span class="alerte">non étalonné (niveau relatif)</span> — ' : '') +
+      `enveloppe ${fmt(e, 1)}` + (z0 != null ? ` — au-dessus du silence ${fmt(A, 1)}` : ' — <b>mesurer d\'abord le silence</b>') + ` — max ${fmt(max, 0)}` +
+      (max >= 1000 ? ' — <span class="alerte">saturation : baisser le gain</span>' : '') +
+      (z0 != null && A < 5 ? ' — <span class="alerte">son trop faible : augmenter le gain ou rapprocher la source</span>' : '');
   }
-  function infoEtal() { $('son-etal-info').textContent = K == null ? "Non étalonné : les dB affichés sont relatifs (seules les différences de niveau ont un sens)." : `Constante d'étalonnage : ${fmt(K, 1)} dB (gardée sur cet appareil). Ne plus toucher au potentiomètre du capteur.`; }
+  $('son-zero').onclick = () => {
+    const e = brut(); if (e == null) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
+    z0 = e; $('son-zero-info').textContent = `silence : ${fmt(z0, 1)} (unités du CAN)`;
+  };
+  function infoEtal() { $('son-etal-info').textContent = K == null ? "Non étalonné : les dB affichés sont relatifs (seules les différences de niveau ont un sens)." : `Constante d'étalonnage : ${fmt(K, 1)} dB (gardée sur cet appareil, valable tant que le gain du module ne change pas).`; }
   infoEtal();
   $('son-etal').onclick = () => {
-    const ref = num($('son-ref').value), r = recent(hist, 1000).map(h => h.rms).filter(v => v > 0);
-    if (!r.length) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
+    const ref = num($('son-ref').value), e = brut();
+    if (e == null) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
+    if (!pret()) { alert("Mesurez d'abord le niveau du silence (étape 1)."); return; }
     if (!(ref > 20 && ref < 140)) { alert('Saisissez la valeur lue sur le sonomètre (en dB).'); return; }
-    K = ref - 20 * Math.log10(Math.sqrt(moyenne(r.map(v => v * v)))); store.set('son.K', K); infoEtal();
+    K = 0; K = ref - niveau(e); store.set('son.K2', K); infoEtal();
   };
-  $('son-etal-raz').onclick = () => { K = null; store.set('son.K', null); infoEtal(); };
+  $('son-etal-raz').onclick = () => { K = null; store.set('son.K2', null); infoEtal(); };
+  const manque = () => { alert(!hist.length ? "Aucune mesure reçue : connectez le boîtier intensité sonore." : "Mesurez d'abord le niveau du silence (étape 1)."); };
 
   const mode = () => $('son-mode').value;
   $('son-mode').onchange = () => { $('son-zd').hidden = mode() !== 'd'; $('son-ztps').hidden = mode() !== 'tps'; dessiner(); };
   $('son-pt').onclick = () => {
     const L = Lmoy(), d = num($('son-d').value);
-    if (L == null) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
+    if (L == null) { manque(); return; }
     if (!(d > 0)) { alert('Saisissez la distance (cm).'); $('son-d').focus(); return; }
     pd.push({ d, L }); $('son-d').value = ''; $('son-d').focus(); dessiner();
   };
   function pointTps() {
-    const L = Lmoy(); if (L == null) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
+    const L = Lmoy(); if (L == null) { manque(); return; }
     tps.push({ t: tempsDepuis(tps), L }); dessiner();
   }
   const auto = automate('son-auto', 'son-dt', pointTps);

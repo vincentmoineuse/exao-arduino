@@ -28,6 +28,10 @@ A SAVOIR
   Pour mettre la cle a jour : remplacer le dossier app par la nouvelle version.
 
 PROGRAMMES ARDUINO (dossier sketchs)
+- temperature_3sondes : 1 a 3 sondes DS18B20 sur D2, D3, D4.
+- pression : capteur MPX5700AP sur A0.
+- intensite_sonore : Grove Loudness Sensor sur A0 (version du 01/12/2026,
+  enveloppe du son ; mesurer le silence avant chaque seance).
 - voltmetre_amperemetre_v2 : voltmetre-amperemetre avec puissance active,
   dephasage et energie (remplace la version 1, etalonnage conserve).
 - ultrasons_exao : boitier ultrasons, sert a la fois a la vitesse du son
@@ -36,6 +40,5 @@ PROGRAMMES ARDUINO (dossier sketchs)
 - ph_metre : pH-metre et titrage (sonde pH Grove sur A0) - EN DEVELOPPEMENT.
 Dans l'appli, les pages marquees "en test" ou "en developpement" ne sont
 pas encore validees sur le materiel du labo.
-Les autres sketchs (temperature, pression, son) sont dans le dossier
-"EXAO Arduino LP" du PC : les copier aussi ici pour pouvoir reprogrammer
-une carte au besoin.
+Tous les boitiers ont leur sketch dans ce dossier : il suffit de
+l'ouvrir avec l'IDE Arduino pour reprogrammer une carte.

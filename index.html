@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body>
 
@@ -119,7 +119,7 @@
 <!-- ================= INTENSITÉ SONORE ================= -->
 <section id="vue-son" class="vue" hidden>
   <h1>Intensité sonore</h1>
-  <p class="info">Grove Loudness Sensor sur A0. Le niveau est relatif tant qu'il n'est pas étalonné avec un sonomètre.</p>
+  <p class="info">Grove Loudness Sensor (101020063) sur A0, sketch <b>intensite_sonore</b> (version du 01/12 : enveloppe du son). Utiliser un son continu (diapason électronique, générateur) ; régler le gain avec le potentiomètre du module pour éviter la saturation (max &lt; 1000).</p>
   <div class="afficheurs">
     <div class="afficheur" style="--c:#8c3b1f">
       <div class="nom">L</div>
@@ -128,9 +128,15 @@
     </div>
   </div>
 
+  <fieldset>
+    <legend>1. Niveau du silence (obligatoire, à refaire si on change le gain)</legend>
+    Source éteinte, salle calme : <button id="son-zero" class="primaire">Mesurer le silence</button>
+    <span class="petit" id="son-zero-info">silence : non mesuré</span>
+  </fieldset>
+
   <details class="cadre">
-    <summary>Étalonnage avec un sonomètre</summary>
-    <p>Placer le sonomètre à côté du micro, produire un son stable, saisir la valeur lue sur le sonomètre puis valider.</p>
+    <summary>2. Étalonnage avec un sonomètre (recommandé)</summary>
+    <p>Après la mesure du silence : placer le sonomètre à côté du micro, produire un son stable, saisir la valeur lue sur le sonomètre puis valider.</p>
     <label>Sonomètre : <input type="number" id="son-ref" step="0.1"> dB</label>
     <button id="son-etal">Étalonner</button>
     <button id="son-etal-raz" class="danger">Annuler l'étalonnage</button>
@@ -451,7 +457,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="serial-polyfill.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

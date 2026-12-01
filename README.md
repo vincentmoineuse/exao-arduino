@@ -12,14 +12,14 @@ Le boîtier branché est reconnu automatiquement à partir des lignes série (11
 |---|---|
 | Température | `T;T1;T2;T3` (`NA` si sonde absente) |
 | Pression | `P;kPa;CAN` |
-| Intensité sonore | `S;rms;crête_à_crête;moyenne` |
+| Intensité sonore | `S;moyenne;max;min` (enveloppe, sketch du 01/12/2026 ; l'ancien `S;rms;crête;moyenne` reste accepté) |
 | Voltmètre-ampèremètre | `M;Umoy;Ueff;Imoy;Ieff;f;sat;P;phi` (v2 ; la v1 s'arrête à `sat`) et `CAL;zU;zI;gU;gI` (commandes `ZU`, `ZI`, `GU…`, `GI…`, `RAZ`, `CAL`) |
 | Ultrasons : vitesse du son (`vitesse_son.html` redirige vers l'onglet, pour le QR code) | `T;médiane;min;max;n` |
 | Ultrasons : mouvement (après la commande `MV1`, retour par `MV0`) | `X;temps_ms;echo_µs` |
 | Tachymètre | `R;f_impulsions_Hz;n` |
 | pH-mètre (en développement) | `H;pH;mV;n_points` et `CALH;pH1;mV1;pH2;mV2;pH3;mV3` (commandes `CA<pH>`, `CB<pH>`, `CC<pH>`, `RAZ`, `CAL`) |
 
-Programmes Arduino récents dans `sketchs/` : `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`, `ph_metre` (en développement).
+Programmes Arduino dans `sketchs/` : `temperature_3sondes`, `pression`, `intensite_sonore` (version du 01/12/2026), `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`, `ph_metre` (en développement).
 
 État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
 

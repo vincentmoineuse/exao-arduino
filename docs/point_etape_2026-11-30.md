@@ -32,7 +32,7 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 | Mécanique | 🎬 Pointage vidéo | Aucun (vidéo importée depuis un téléphone) | — | — | **Validé** (01/12) : vidéos du labo et vidéo filmée au smartphone |
 | Mécanique | 🎈 Pression | Grove MPX5700AP 110020248 (A0) | `pression` | `P;kPa;CAN` | Page OK ; **boîtier validé** (cotes OK, 30/11) |
 | Thermique | 🌡️ Température | 1 à 3 sondes étanches Grove DS18B20 101990019 (D2, D3, D4) | `temperature_3sondes` | `T;T1;T2;T3` (`NA` si absente) | Validé en vrai (« parfait », 18/11) |
-| Signaux | 🔊 Intensité sonore | Grove Loudness Sensor (A0) | `intensite_sonore` | `S;rms;crête_à_crête;moyenne` | Livré le 12/11, non retesté depuis |
+| Signaux | 🔊 Intensité sonore | Grove Loudness Sensor 101020063 (A0) | `intensite_sonore` (version du 01/12) | `S;moyenne;max;min` (enveloppe) | Sketch et page modifiés le 01/12 dans la discussion « EXAO Arduino » ; appli adaptée |
 | Signaux | 📏 Vitesse du son | Télémètre ultrasons Grove (D7) | `ultrasons_exao` (remplace `vitesse_son`) | `T;médiane_µs;min;max;n` | Validé en vrai avec l'ancien sketch ; à revérifier avec `ultrasons_exao` |
 | Chimie | 🧪 pH-mètre 🚧 | Kit Grove PH Sensor 110020291 (E-201C-Blue) ou carte pH analogique (A0) | `ph_metre` | `H;pH;mV;n_points` + `CALH;pH1;mV1;pH2;mV2;pH3;mV3` | **Sonde pas encore au labo** ; vérifié en simulation |
 
@@ -54,7 +54,7 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
   - Tests : tir parabolique vx = 1,000 m/s, ay = −9,87 m/s² ; pendule L = 0,899 m, T = 1,909 s pour 1,902 s théorique ; ressort T = 0,628 s, k = 20,0 N/m, Em constante.
 - **Pression** : unités hPa / kPa / bar, étalonnage à l'air libre, Boyle-Mariotte P = f(1/V) avec volume mort et P×V, suivi P(t).
 - **Température** : 3 cartes avec noms modifiables, relevé automatique ou manuel, courbes θ = f(t).
-- **Intensité sonore** : L = 20·log10(rms) + constante (étalonnage au sonomètre), L = f(log d) avec pente comparée à −20 dB par décade (−6 dB quand la distance double), suivi L(t).
+- **Intensité sonore** (depuis le 01/12) : le module donne l'enveloppe du son ; moyenne glissante sur 1 s ; **mesure du silence obligatoire** à chaque séance (et après tout changement de gain) ; L = 20·log10(enveloppe − silence) + constante (étalonnage au sonomètre) ; alertes saturation (max ≥ 1000) et son trop faible (< 5 au-dessus du silence) ; L = f(log d) avec pente comparée à −20 dB par décade (−6 dB quand la distance double), suivi L(t). L'ancien sketch reste reconnu, avec une invitation à téléverser le nouveau. Test simulé : pente −20,0 dB/décade retrouvée.
 - **pH-mètre** : pH lissé sur 2 s, tension, indicateur « stable » (variation < 0,03 pH sur 5 s) ; étalonnage 2 ou 3 tampons (A neutre, B acide, C basique) **enregistré dans la carte** (commandes `CA7.00`, `CB4.01`, `CC10.01`, `RAZ`), pente en mV/pH et % de la pente théorique (59,16 mV/pH à 25 °C) ; titrage pH = f(V) avec courbe dérivée et volume équivalent (maximum de |dpH/dV|) ; suivi pH(t) ; CSV. Pas de correction de température. Test simulé : titrage HCl / NaOH 0,1 mol/L → VE ≈ 10,1 mL pour 10 mL attendus (pas de 0,2 mL).
 - **Vitesse du son** : t aller-retour en direct, relevé d = f(t), v = 2 × pente, retard du module t₀ éliminé, comparaison à 331,3·√(1 + θ/273,15). Test simulé : 343,0 m/s retrouvé.
 
@@ -67,8 +67,8 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 
 ## 4. Fichiers
 
-- Dépôt `vincentmoineuse/exao-arduino` (sketchs : + `ph_metre`) : `index.html`, `app.js`, `app.css`, `serial-polyfill.js`, `sw.js`, `manifest.webmanifest`, `icones/`, `vitesse_son.html` (redirection), `cle-usb/` (lanceur + LISEZMOI), `sketchs/` (`voltmetre_amperemetre_v2`, `ultrasons_exao`, `tachymetre`), `README.md` (formats série).
-- Sketchs plus anciens (température, pression, son) : dans `C:\Users\vince\Desktop\Projets Claude\EXAO Arduino LP` sur le PC (à copier aussi sur la clé).
+- Dépôt `vincentmoineuse/exao-arduino` (sketchs : `temperature_3sondes`, `pression`, `intensite_sonore`, `voltmetre_amperemetre_v2`, `ultrasons_exao`, `tachymetre`, `ph_metre` — tous aussi sur la clé USB) : `index.html`, `app.js`, `app.css`, `serial-polyfill.js`, `sw.js`, `manifest.webmanifest`, `icones/`, `vitesse_son.html` (redirection), `cle-usb/` (lanceur + LISEZMOI), `sketchs/` (`voltmetre_amperemetre_v2`, `ultrasons_exao`, `tachymetre`), `README.md` (formats série).
+- Dossier du PC : `C:\Users\vince\Desktop\Projets Claude\EXAO Arduino LP`. Attention : le sous-dossier « A transmettre aux IEN » contient encore l'**ancienne** version du sketch et de la page d'intensité sonore (antérieure au 01/12).
 - Les 3 nouveaux sketchs ont été vérifiés pour la syntaxe, **pas compilés** (compilateur Arduino non téléchargeable dans l'environnement de travail) : signaler tout message d'erreur de l'IDE.
 
 ## 5. À tester en vrai
