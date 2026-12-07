@@ -29,6 +29,10 @@ A SAVOIR
 
 PROGRAMMES ARDUINO (dossier sketchs)
 - temperature_3sondes : 1 a 3 sondes DS18B20 sur D2, D3, D4.
+  BIBLIOTHEQUES A INSTALLER une fois dans l'IDE Arduino :
+  Outils > Gerer les bibliotheques > "DallasTemperature" (Miles Burton)
+  > Installer tout (installe aussi "OneWire"). Sans elles : erreur
+  "OneWire.h: No such file or directory".
 - pression : capteur MPX5700AP sur A0.
 - intensite_sonore : Grove Loudness Sensor sur A0 (version du 01/12/2026,
   enveloppe du son ; mesurer le silence avant chaque seance).
@@ -42,3 +46,5 @@ Dans l'appli, les pages marquees "en test" ou "en developpement" ne sont
 pas encore validees sur le materiel du labo.
 Tous les boitiers ont leur sketch dans ce dossier : il suffit de
 l'ouvrir avec l'IDE Arduino pour reprogrammer une carte.
+Seul temperature_3sondes demande des bibliotheques supplementaires
+(voir ci-dessus) ; les autres compilent tels quels.

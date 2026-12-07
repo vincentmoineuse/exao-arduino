@@ -21,6 +21,8 @@ Le boîtier branché est reconnu automatiquement à partir des lignes série (11
 
 Programmes Arduino dans `sketchs/` : `temperature_3sondes`, `pression`, `intensite_sonore` (version du 01/12/2026), `voltmetre_amperemetre_v2`, `ultrasons_exao` (remplace vitesse_son, sert aussi au mouvement), `tachymetre`, `ph_metre` (en développement).
 
+**Bibliothèque à installer** (une seule fois dans l'IDE Arduino) : seul `temperature_3sondes` en a besoin. Outils › Gérer les bibliothèques › « DallasTemperature » (Miles Burton) › « Installer tout », ce qui installe aussi « OneWire » (Paul Stoffregen). Sans elles, la compilation échoue avec `OneWire.h: No such file or directory`. Les autres sketchs compilent tels quels.
+
 État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
 
 Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
