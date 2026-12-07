@@ -48,3 +48,11 @@ Tous les boitiers ont leur sketch dans ce dossier : il suffit de
 l'ouvrir avec l'IDE Arduino pour reprogrammer une carte.
 Seul temperature_3sondes demande des bibliotheques supplementaires
 (voir ci-dessus) ; les autres compilent tels quels.
+
+ECRAN LCD (OPTION)
+temperature_3sondes, pression et intensite_sonore peuvent aussi afficher
+la mesure sur un ecran Grove LCD RGB Backlight 16x2 (connecteur I2C du shield).
+1. Installer la bibliotheque : Outils > Gerer les bibliotheques >
+   "Grove - LCD RGB Backlight" (Seeed Studio).
+2. Dans le sketch, remplacer  #define AVEC_LCD 0  par  #define AVEC_LCD 1
+   puis televerser. Sans ecran, laisser 0 (pas de bibliotheque a installer).

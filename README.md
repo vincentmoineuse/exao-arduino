@@ -23,6 +23,8 @@ Programmes Arduino dans `sketchs/` : `temperature_3sondes`, `pression`, `intensi
 
 **Bibliothèque à installer** (une seule fois dans l'IDE Arduino) : seul `temperature_3sondes` en a besoin. Outils › Gérer les bibliothèques › « DallasTemperature » (Miles Burton) › « Installer tout », ce qui installe aussi « OneWire » (Paul Stoffregen). Sans elles, la compilation échoue avec `OneWire.h: No such file or directory`. Les autres sketchs compilent tels quels.
 
+**Écran LCD (option)** : `temperature_3sondes`, `pression` et `intensite_sonore` peuvent afficher la mesure sur un écran Grove LCD RGB Backlight 16×2 (connecteur I2C). Il faut alors installer la bibliothèque « Grove - LCD RGB Backlight » (Seeed Studio) et mettre `#define AVEC_LCD 1` dans le sketch. Avec `AVEC_LCD 0` (réglage par défaut), cette bibliothèque est inutile.
+
 État des pages : celles marquées 🧪 « en test » (voltmètre-ampèremètre, tachymètre, mouvement) ou 🚧 « en développement » (pH-mètre) le sont dans `PAGES` (`app.js`, champ `etat`) ; supprimer ce champ quand la page est validée sur le matériel.
 
 Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
