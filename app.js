@@ -441,6 +441,7 @@ const son = (() => {
   let K = store.get('son.K2', null), z0 = null, ancien = false;
   const hist = [], pd = [], tps = [];           // hist : {date, v (enveloppe ou rms), max} ; pd : {d, L} ; tps : {t, L}
   const brut = () => { const r = recent(hist, 1000); return r.length ? moyenne(r.map(h => h.v)) : null; };   // moyenne glissante ~ 1 s
+  const SEUIL_FIABLE = 20;                         // signal minimal au-dessus du silence (unités du CAN) pour un point fiable
   const ampl = e => ancien ? e : e - (z0 ?? 0);
   const niveau = e => 20 * Math.log10(Math.max(ampl(e), 0.5)) + (K ?? 0);
   const pret = () => ancien || z0 != null;
@@ -460,7 +461,7 @@ const son = (() => {
     $('son-detail').innerHTML = (K == null ? '<span class="alerte">non étalonné (niveau relatif)</span> — ' : '') +
       `enveloppe ${fmt(e, 1)}` + (z0 != null ? ` — au-dessus du silence ${fmt(A, 1)}` : ' — <b>mesurer d\'abord le silence</b>') + ` — max ${fmt(max, 0)}` +
       (max >= 1000 ? ' — <span class="alerte">saturation : baisser le gain</span>' : '') +
-      (z0 != null && A < 5 ? ' — <span class="alerte">son trop faible : augmenter le gain ou rapprocher la source</span>' : '');
+      (z0 != null && A < SEUIL_FIABLE ? ' — <span class="alerte">son trop faible pour une mesure fiable : augmenter le volume ou le gain (puis refaire le silence)</span>' : '');
   }
   $('son-zero').onclick = () => {
     const e = brut(); if (e == null) { alert("Aucune mesure reçue : connectez le boîtier intensité sonore."); return; }
@@ -484,7 +485,8 @@ const son = (() => {
     const L = Lmoy(), d = num($('son-d').value);
     if (L == null) { manque(); return; }
     if (!(d > 0)) { alert('Saisissez la distance (cm).'); $('son-d').focus(); return; }
-    pd.push({ d, L }); $('son-d').value = ''; $('son-d').focus(); dessiner();
+    const A = ampl(brut());
+    pd.push({ d, L, A }); $('son-d').value = ''; $('son-d').focus(); dessiner();
   };
   function pointTps() {
     const L = Lmoy(); if (L == null) { manque(); return; }
@@ -500,12 +502,15 @@ const son = (() => {
   function dessiner() {
     const res = $('son-res');
     if (mode() === 'd') {
-      remplirTableau('son-thead', 'son-tbody', ['d (cm)', 'log₁₀(d)', 'L (dB)'], pd.map(q => [fmt(q.d, 1), fmt(Math.log10(q.d), 3), fmt(q.L, 1)]), i => { pd.splice(i, 1); dessiner(); });
+      remplirTableau('son-thead', 'son-tbody', ['d (cm)', 'log₁₀(d)', 'L (dB)', 'signal au-dessus du silence'],
+        pd.map(q => [fmt(q.d, 1), fmt(Math.log10(q.d), 3), fmt(q.L, 1), q.A == null ? '—' : fmt(q.A, 1) + (q.A < SEUIL_FIABLE ? ' ⚠ trop faible' : '')]), i => { pd.splice(i, 1); dessiner(); });
       const x = pd.map(q => Math.log10(q.d)), y = pd.map(q => q.L), r = regression(x, y);
       tracer($('son-graphe'), { xlabel: 'log₁₀(d)  (d en cm)', ylabel: 'L (dB)', droite: r, series: [{ couleur: '#8c3b1f', pts: x.map((v, i) => [v, y[i]]) }] });
       if (r && pd.length >= 3) {
         res.innerHTML = `Pente : ${fmt(r.a, 1)} dB par décade (théorie : −20 dB par décade, source ponctuelle en champ libre)<br>` +
-          `Soit ${fmt(r.a * Math.log10(2), 1)} dB quand la distance double (théorie : −6 dB). R² = ${r.r2.toFixed(3).replace('.', ',')}`;
+          `Soit ${fmt(r.a * Math.log10(2), 1)} dB quand la distance double (théorie : −6 dB). R² = ${r.r2.toFixed(3).replace('.', ',')}` +
+          (pd.some(q => q.A != null && q.A < SEUIL_FIABLE) ? `<br><span class="alerte">Certains points sont à moins de ${SEUIL_FIABLE} unités au-dessus du silence : ils sont peu fiables et rendent la pente trop forte. Augmenter le volume de la source ou le gain du module (max ≈ 800 à la plus courte distance), refaire la mesure du silence et l'étalonnage.</span>` : '')
+          + (pd.some(q => q.d < 10) ? `<br>Les points à moins de 10 cm sont dans le champ proche de la source : préférer 10 à 80 cm.` : '');
         res.hidden = false;
       } else res.hidden = true;
     } else {
