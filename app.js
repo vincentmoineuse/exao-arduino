@@ -78,7 +78,7 @@ function montrer(v) {
 document.querySelectorAll('[data-vue]').forEach(b => b.addEventListener('click', () => montrer(b.dataset.vue)));
 
 /* =================== liaison série (Web Serial, ou WebUSB sur Android) =================== */
-let port = null, boitier = null, nLignes = 0;
+let port = null, boitier = null, nLignes = 0, candidat = null;
 const etat = (t, ok) => { $('etat').textContent = t; $('etat').classList.toggle('ok', !!ok); };
 window.addEventListener('pagehide', () => { if (port) { const p = port; port = null; p.close().catch(() => {}); } });
 
@@ -113,7 +113,7 @@ $('conn').onclick = async () => {
   }
   $('conn').textContent = 'Déconnecter';
   etat('Connecté (' + voie + ') — en attente des mesures…', true);
-  boitier = null; nLignes = 0;
+  boitier = null; nLignes = 0; candidat = null;
   let buf = '', erreurs = 0, reprises = 0;
   while (port) {
     const rs = port.readable;
@@ -171,11 +171,16 @@ function recevoir(l) {
   if (!l) return;
   nLignes++;
   $('diag').textContent = `Diagnostic : ${nLignes} ligne(s) reçue(s) — dernière : « ${l.slice(0, 48)} »`;
+  if (nLignes === 1) return;                       // 1re ligne après connexion souvent tronquée : ignorée
   const p = l.split(';');
   const id = identifier(p);
   if (!id) return;
   const g = GROUPE[id];
   if (g !== boitier) {
+    // un changement de boîtier n'est accepté qu'après 2 lignes consécutives du même type
+    // (évite qu'une ligne coupée « T;a;b;c » du boîtier ultrasons soit prise pour la température)
+    if (candidat !== g) { candidat = g; return; }
+    candidat = null;
     boitier = g; marquerBoitier();
     etat('Connecté — boîtier détecté : ' + NOM_BOITIER[g], true);
     if (vue === 'accueil') montrer(id);
@@ -686,11 +691,27 @@ const mvt = (() => {
   $('mvt-theta').value = store.get('vit.theta', 20);
   $('mvt-theta').onchange = e => store.set('vit.theta', num(e.target.value));
   const c = () => 331.3 * Math.sqrt(1 + (num($('mvt-theta').value) || 20) / 273.15);   // vitesse du son (m/s)
-  const versX = us => us * 1e-6 * c() / 2;        // temps aller-retour (µs) -> distance (m)
+  // décalage du zéro (cm) : la lecture brute est un peu courte (transducteurs en retrait, retard du module).
+  // Mesuré au labo le 08/12/2026 : lecture ≈ réglet − 1,8 cm de 10 à 50 cm. Réglable / étalonnable.
+  $('mvt-decal').value = store.get('mvt.decal', 1.8);
+  $('mvt-decal').onchange = e => store.set('mvt.decal', num(e.target.value) || 0);
+  const decal = () => (num($('mvt-decal').value) || 0) / 100;
+  const brut = us => us * 1e-6 * c() / 2;         // temps aller-retour (µs) -> distance brute (m)
+  const versX = us => brut(us) + decal();         // distance corrigée (m)
+  let dernierBrut = null;
+  $('mvt-etal').onclick = () => {
+    if (dernierBrut == null) { alert("Branchez le boîtier ultrasons et placez l'écran devant : la distance doit s'afficher avant d'étalonner."); return; }
+    const r = num(prompt("Distance réelle boîtier - écran, mesurée au réglet (cm) :", ''));
+    if (!isFinite(r) || r <= 0) return;
+    const d = Math.round((r - dernierBrut * 100) * 10) / 10;
+    $('mvt-decal').value = d; store.set('mvt.decal', d);
+    alert(`Décalage du zéro réglé à ${fmt(d, 1)} cm.`);
+  };
 
   function apercu(p) {                            // lignes T du mode vitesse du son : simple affichage de la position
     if (acq) return;
     const t = num(p[1]), n = num(p[4]);
+    dernierBrut = n > 0 && t > 0 ? brut(t) : null;
     $('mvt-x').textContent = n > 0 && t > 0 ? fmt(versX(t) * 100, 1) : '—';
     $('mvt-detail').textContent = n > 0 && t > 0 ? 'distance boîtier - écran (aperçu, 2 mesures par seconde)' : "pas d'écho : vérifier l'écran du mobile";
   }

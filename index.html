@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=18">
+<link rel="stylesheet" href="app.css?v=19">
 </head>
 <body>
 
@@ -286,6 +286,8 @@
     <br>
     <label><input type="checkbox" id="mvt-origine" checked> Origine x = 0 à la position de départ</label>
     <label>Température de l'air <input type="number" id="mvt-theta" step="0.5" value="20"> °C</label>
+    <label>Décalage du zéro <input type="number" id="mvt-decal" step="0.1" value="1.8"> cm</label>
+    <button id="mvt-etal" title="Placer l'écran à une distance connue, puis saisir la distance mesurée au réglet">Étalonner au réglet</button>
     <label>Lissage des dérivées <select id="mvt-lissage"><option value="3">faible (3 points)</option><option value="5" selected>moyen (5 points)</option><option value="9">fort (9 points)</option></select></label>
   </fieldset>
   <div class="ligne">
@@ -457,7 +459,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=18"></script>
-<script src="app.js?v=18"></script>
+<script src="serial-polyfill.js?v=19"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
