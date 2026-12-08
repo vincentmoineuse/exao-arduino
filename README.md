@@ -32,3 +32,5 @@ Après une modification des fichiers, augmenter `VERSION` dans `sw.js` pour que 
 Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse, technicien de recherche et formation.
 
 **Spectrophotomètre (en développement)** : `spectro_as7341` (bibliothèque « Adafruit AS7341 ») ou `spectro_as7262` (bibliothèque « SparkFun AS726X »). Lignes `SP;gain;sat;…`, `SPI;…`, `SPE;…` ; commandes `AUTO`, `G<n>`, `P<mli>`, `L0`, `L1`, `INFO`.
+
+**Luxmètre (en développement)** : `luxmetre` (bibliothèque « Adafruit VEML7700 », accepter « Adafruit BusIO »). Capteur VEML7700 sur un port I2C du shield par un câble Grove ↔ STEMMA QT ; photocapteur externe optionnel en pont diviseur sur A0. Lignes `LX;lux;mV` toutes les 250 ms, `LXE;message` si le capteur n'est pas détecté.

@@ -11,6 +11,7 @@
      Spectrophotomètre    : AS7341 "SP;gain;sat;F415;F445;F480;F515;F555;F590;F630;F680;CLEAR;NIR"
                             ou AS7262 "SP;gain;sat;V450;B500;G550;Y570;O600;R650",
                             "SPI;gain;t_ms;led;mli;capteur", "SPE;erreur" (commandes AUTO, G<n>, P<mli>, L0, L1, INFO)
+   Luxmètre             : "LX;lux;tension_A0_mV" (VEML7700 en I2C), "LXE;erreur"
    Voltmètre-ampèremètre v2 : "M;...;sat;P;phi" (puissance active en W, déphasage en degrés ou NA)
    Commandes envoyées au voltmètre-ampèremètre : ZU, ZI, GU<gain>, GI<gain>, RAZ
    Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse */
@@ -29,8 +30,8 @@ const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
 /* =================== navigation =================== */
 // chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
-const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph', spec: 'spec' };
-const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre', spec: 'Spectrophotomètre' };
+const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph', spec: 'spec', lux: 'lux' };
+const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre', spec: 'Spectrophotomètre', lux: 'Luxmètre' };
 // pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
 const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
@@ -44,6 +45,8 @@ const PAGES = {
   son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son',
           etat: 'test', note: "le sketch intensite_sonore du 01/12 (moyenne de l'enveloppe, mesure du silence) n'a pas encore été essayé avec le boîtier." },
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
+  lux:  { ico: '💡', nom: 'Luxmètre', c: '#f9a825', dom: 'Signaux', txt: 'Éclairement, E = f(d), f(θ), photocapteurs', cap: 'capteur VEML7700',
+          etat: 'dev', note: "le capteur VEML7700 n'est pas encore au labo ; le sketch luxmetre, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
           etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
   spec: { ico: '🌈', nom: 'Spectrophotomètre', court: 'Spectro', c: '#5e35b1', dom: 'Chimie', txt: 'Spectre, absorbance, Beer-Lambert, cinétique', cap: 'capteur AS7341 (ou AS7262)',
@@ -179,6 +182,7 @@ function identifier(p) {
   if (p[0] === 'R' && p.length >= 3) return 'tach';
   if ((p[0] === 'H' && p.length >= 4) || (p[0] === 'CALH' && p.length >= 7)) return 'ph';
   if ((p[0] === 'SP' && p.length >= 9) || p[0] === 'SPI' || p[0] === 'SPE') return 'spec';
+  if ((p[0] === 'LX' && p.length >= 3) || p[0] === 'LXE') return 'lux';
   return null;
 }
 
@@ -1521,6 +1525,130 @@ const ph = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
+/* =================== LUXMÈTRE =================== */
+const lux = (() => {
+  const hist = [], pts = { postes: [], dist: [], angle: [], trans: [], capt: [], tps: [] };
+  let eMin = null, eMax = null, uA0 = null, E0 = null;
+  $('lux-rs').value = store.get('lux.rs', 10000);
+  $('lux-rs').onchange = e => { store.set('lux.rs', num(e.target.value) || 10000); dessiner(); };
+  const mode = () => $('lux-mode').value;
+  const zones = ['postes', 'dist', 'angle', 'trans', 'capt', 'tps'];
+  $('lux-mode').onchange = () => { zones.forEach(z => $('lux-z' + z).hidden = z !== mode()); dessiner(); };
+  $('lux-capg').onchange = dessiner;
+  const fmtE = e => e == null ? '—' : fmt(e, e < 10 ? 2 : e < 100 ? 1 : 0);
+  const eMoy = () => { const r = recent(hist, 1100); return r.length ? moyenne(r.map(h => h.e)) : null; };
+  const uMoy = () => { const r = recent(hist, 1100).filter(h => isFinite(h.u)); return r.length ? moyenne(r.map(h => h.u)) : null; };
+  const rCapt = u => { const rs = num($('lux-rs').value) || 10000; return u > 0 && u < 5000 ? rs * (5000 - u) / u : null; };
+
+  function ligne(p) {
+    if (p[0] === 'LXE') { $('lux-detail').innerHTML = `<span class="alerte">${p.slice(1).join(' ')}</span>`; return; }
+    const e = num(p[1]), u = num(p[2]); if (!isFinite(e)) return;
+    hist.push({ date: Date.now(), e, u }); if (hist.length > 20) hist.shift();
+    uA0 = isFinite(u) ? u : null;
+    eMin = eMin == null ? e : Math.min(eMin, e); eMax = eMax == null ? e : Math.max(eMax, e);
+    const m = eMoy();
+    $('lux-e').textContent = fmtE(m);
+    $('lux-detail').innerHTML = `min ${fmtE(eMin)} lux — max ${fmtE(eMax)} lux` +
+      (mode() === 'capt' && uA0 != null ? ` — entrée A0 : U = ${fmt(uA0 / 1000, 3)} V` + (rCapt(uA0) ? `, R ≈ ${fmtR(rCapt(uA0))}` : '') : '') +
+      (e > 110000 ? ' — <span class="alerte">proche de la limite du capteur (≈ 120 000 lux)</span>' : '');
+  }
+  const fmtR = r => r == null ? '—' : r >= 1e6 ? fmt(r / 1e6, 2) + ' MΩ' : r >= 1e3 ? fmt(r / 1e3, 2) + ' kΩ' : fmt(r, 0) + ' Ω';
+  $('lux-razmm').onclick = () => { eMin = eMax = null; };
+  const lire = () => { const e = eMoy(); if (e == null) alert("Aucune mesure reçue : connectez le boîtier luxmètre."); return e; };
+
+  $('lux-pt-postes').onclick = () => {
+    const e = lire(); if (e == null) return;
+    const nom = $('lux-nom').value.trim() || `poste ${pts.postes.length + 1}`, ref = num($('lux-ref').value);
+    pts.postes.push({ nom, e, ref: isFinite(ref) ? ref : null }); $('lux-nom').value = ''; dessiner();
+  };
+  $('lux-pt-dist').onclick = () => {
+    const e = lire(); if (e == null) return; const d = num($('lux-d').value);
+    if (!(d > 0)) { alert('Saisissez la distance (cm).'); $('lux-d').focus(); return; }
+    pts.dist.push({ d, e }); $('lux-d').value = ''; $('lux-d').focus(); dessiner();
+  };
+  $('lux-pt-angle').onclick = () => {
+    const e = lire(); if (e == null) return; const a = num($('lux-a').value);
+    if (!isFinite(a) || a < -90 || a > 90) { alert('Saisissez un angle entre −90° et 90°.'); $('lux-a').focus(); return; }
+    pts.angle.push({ a, e }); $('lux-a').value = ''; $('lux-a').focus(); dessiner();
+  };
+  $('lux-e0').onclick = () => { const e = lire(); if (e == null) return; E0 = e; $('lux-e0-info').textContent = `E₀ = ${fmtE(E0)} lux`; dessiner(); };
+  $('lux-pt-trans').onclick = () => {
+    if (E0 == null) { alert("Mesurez d'abord la référence E₀ sans échantillon."); return; }
+    const e = lire(); if (e == null) return;
+    pts.trans.push({ nom: $('lux-ech').value.trim() || `échantillon ${pts.trans.length + 1}`, e, e0: E0 }); $('lux-ech').value = ''; dessiner();
+  };
+  $('lux-pt-capt').onclick = () => {
+    const e = lire(); if (e == null) return; const u = uMoy();
+    if (u == null) { alert("Aucune tension reçue sur A0."); return; }
+    pts.capt.push({ e, u }); dessiner();
+  };
+  function pointTps() { const e = lire(); if (e == null) return; pts.tps.push({ t: tempsDepuis(pts.tps), e }); dessiner(); }
+  const auto = automate('lux-auto', 'lux-dt', pointTps);
+  $('lux-man').onclick = pointTps;
+  $('lux-raz').onclick = () => { const l = pts[mode()]; if (confirmerRaz(l)) { if (mode() === 'tps') auto.arreter(); l.length = 0; dessiner(); } };
+
+  function tableauCSV() {
+    const m = mode(), l = pts[m];
+    if (m === 'postes') return [['Lieu', 'E (lux)', 'Valeur recommandée (lux)', 'Écart (%)'], l.map(q => [q.nom, q.e, q.ref ?? '', q.ref ? (q.e / q.ref - 1) * 100 : ''])];
+    if (m === 'dist') return [['d (cm)', 'E (lux)', '1/d² (m⁻²)', 'E·d² (lux·m²)'], l.map(q => [q.d, q.e, 1 / (q.d / 100) ** 2, q.e * (q.d / 100) ** 2])];
+    if (m === 'angle') return [['θ (°)', 'cos θ', 'E (lux)'], l.map(q => [q.a, Math.cos(q.a * Math.PI / 180), q.e])];
+    if (m === 'trans') return [['Échantillon', 'E (lux)', 'E₀ (lux)', 'T (%)'], l.map(q => [q.nom, q.e, q.e0, q.e / q.e0 * 100])];
+    if (m === 'capt') return [['E (lux)', 'U (V)', 'R (Ω)'], l.map(q => [q.e, q.u / 1000, rCapt(q.u) ?? ''])];
+    return [['t (s)', 'E (lux)'], l.map(q => [q.t, q.e])];
+  }
+  $('lux-csv').onclick = () => { const [h, l] = tableauCSV(); exporterCSV('luxmetre_' + mode(), h, l); };
+
+  function dessiner() {
+    const m = mode(), l = pts[m], res = $('lux-res'), cv = $('lux-graphe'), sup = k => { l.splice(k, 1); dessiner(); };
+    res.hidden = true;
+    if (m === 'postes') {
+      remplirTableau('lux-thead', 'lux-tbody', ['Lieu', 'E (lux)', 'Recommandé', 'Bilan'], l.map(q => [q.nom, fmtE(q.e), q.ref ? q.ref + ' lux' : '—',
+        q.ref ? (q.e >= q.ref ? `✔ conforme (+${fmt((q.e / q.ref - 1) * 100, 0)} %)` : `<span class="alerte">✘ insuffisant (${fmt((q.e / q.ref - 1) * 100, 0)} %)</span>`) : '—']), sup);
+      tracer(cv, { xlabel: 'poste n°', ylabel: 'E (lux)', x0: true, y0: true, series: [
+        { couleur: '#f9a825', pts: l.map((q, i) => [i + 1, q.e]) },
+        { couleur: '#c62828', pts: l.filter(q => q.ref).map(q => [l.indexOf(q) + 1, q.ref]) }] });
+      if (l.length) { res.innerHTML = `Points jaunes : éclairement mesuré ; points rouges : valeur recommandée. ${l.filter(q => q.ref && q.e < q.ref).length} poste(s) sous la valeur recommandée.`; res.hidden = false; }
+    } else if (m === 'dist') {
+      remplirTableau('lux-thead', 'lux-tbody', ['d (cm)', 'E (lux)', '1/d² (m⁻²)', 'E·d² (lux·m²)'], l.map(q => [fmt(q.d, 1), fmtE(q.e), fmt(1 / (q.d / 100) ** 2, 1), fmt(q.e * (q.d / 100) ** 2, 2)]), sup);
+      const X = l.map(q => 1 / (q.d / 100) ** 2), r = regression(X, l.map(q => q.e));
+      tracer(cv, { xlabel: '1/d² (m⁻²)', ylabel: 'E (lux)', x0: true, y0: true, droite: r, series: [{ couleur: '#f9a825', pts: l.map((q, i) => [X[i], q.e]) }] });
+      if (l.length >= 3) {
+        const rl = regression(l.map(q => Math.log10(q.d)), l.map(q => Math.log10(Math.max(q.e, 1e-3))));
+        res.innerHTML = `E = f(1/d²) : E = ${fmt(r.a, 2)} × 1/d² ${r.b < 0 ? '−' : '+'} ${fmt(Math.abs(r.b), 1)} (R² = ${r.r2.toFixed(4).replace('.', ',')}) — intensité lumineuse de la source I ≈ ${fmt(r.a, 2)} cd.<br>` +
+          `En échelles logarithmiques : E ∝ d<sup>${fmt(rl.a, 2)}</sup> (théorie pour une source ponctuelle : exposant −2, l'éclairement est divisé par 4 quand la distance double).`;
+        res.hidden = false;
+      }
+    } else if (m === 'angle') {
+      remplirTableau('lux-thead', 'lux-tbody', ['θ (°)', 'cos θ', 'E (lux)'], l.map(q => [fmt(q.a, 0), fmt(Math.cos(q.a * Math.PI / 180), 3), fmtE(q.e)]), sup);
+      const X = l.map(q => Math.cos(q.a * Math.PI / 180)), r = regression(X, l.map(q => q.e));
+      tracer(cv, { xlabel: 'cos θ', ylabel: 'E (lux)', x0: true, y0: true, droite: r, series: [{ couleur: '#f9a825', pts: l.map((q, i) => [X[i], q.e]) }] });
+      if (r && l.length >= 3) {
+        res.innerHTML = `E = ${fmt(r.a, 1)} × cos θ ${r.b < 0 ? '−' : '+'} ${fmt(Math.abs(r.b), 1)} (R² = ${r.r2.toFixed(4).replace('.', ',')}). Si les points sont alignés et passent près de l'origine, E = E₀·cos θ : à 60°, l'éclairement est divisé par 2.<br>` +
+          `C'est pourquoi la puissance solaire reçue par m² diminue quand le Soleil est bas (hautes latitudes, hiver, matin et soir) et qu'on incline les panneaux solaires.`;
+        res.hidden = false;
+      }
+    } else if (m === 'trans') {
+      remplirTableau('lux-thead', 'lux-tbody', ['Échantillon', 'E (lux)', 'E₀ (lux)', 'T (%)'], l.map(q => [q.nom, fmtE(q.e), fmtE(q.e0), fmt(q.e / q.e0 * 100, 1)]), sup);
+      tracer(cv, { xlabel: 'échantillon n°', ylabel: 'T (%)', x0: true, y0: true, series: [{ couleur: '#f9a825', pts: l.map((q, i) => [i + 1, q.e / q.e0 * 100]) }] });
+      if (l.length) { res.innerHTML = 'T = E / E₀ : part de la lumière visible transmise par l\'échantillon. Exemple : en France, le pare-brise et les vitres avant d\'une voiture doivent laisser passer au moins 70 % de la lumière.'; res.hidden = false; }
+    } else if (m === 'capt') {
+      const g = $('lux-capg').value;
+      remplirTableau('lux-thead', 'lux-tbody', ['E (lux)', 'U (V)', 'R'], l.map(q => [fmtE(q.e), fmt(q.u / 1000, 3), fmtR(rCapt(q.u))]), sup);
+      const P = l.map(q => [q.e, g === 'U' ? q.u / 1000 : (rCapt(q.u) ?? NaN) / 1000]).filter(p => isFinite(p[1]));
+      tracer(cv, { xlabel: 'E (lux)', ylabel: g === 'U' ? 'U (V)' : 'R (kΩ)', x0: true, y0: true, series: [{ couleur: '#f9a825', ligne: true, pts: P.sort((a, b) => a[0] - b[0]) }] });
+      if (l.length >= 3) {
+        res.innerHTML = g === 'R' ? 'Photorésistance : R diminue quand l\'éclairement augmente (forte variation dans l\'obscurité, plus faible en pleine lumière). Cette courbe d\'étalonnage permet de régler un seuil (allumage automatique des phares, éclairage public, stores).'
+          : 'U = f(E) : tension de sortie du montage en fonction de l\'éclairement. Le seuil de déclenchement d\'un système automatique se choisit sur cette courbe.';
+        res.hidden = false;
+      }
+    } else {
+      remplirTableau('lux-thead', 'lux-tbody', ['t (s)', 'E (lux)'], l.map(q => [fmt(q.t, 0), fmtE(q.e)]), sup);
+      tracer(cv, { xlabel: 't (s)', ylabel: 'E (lux)', y0: true, series: [{ couleur: '#f9a825', ligne: true, pts: l.map(q => [q.t, q.e]) }] });
+    }
+  }
+  return { ligne, redessiner: dessiner };
+})();
+
 /* =================== SPECTROPHOTOMÈTRE (en cours de développement) =================== */
 const spec = (() => {
   const CAPTEURS = { AS7341: [415, 445, 480, 515, 555, 590, 630, 680], AS7262: [450, 500, 550, 570, 600, 650] };
@@ -1935,7 +2063,7 @@ const cr = (() => {
   return { redessiner, ligne() {} };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, spec, cr };
+const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, spec, lux, cr };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });
