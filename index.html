@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=22">
+<link rel="stylesheet" href="app.css?v=23">
 </head>
 <body>
 
@@ -452,6 +452,40 @@
   <div class="tableau"><table><thead id="vid-thead"></thead><tbody id="vid-tbody"></tbody></table></div>
 </section>
 
+
+<!-- ================= COMPTE RENDU ================= -->
+<section id="vue-cr" class="vue" hidden>
+  <h1>Compte rendu d'expérience</h1>
+  <p class="info noprint">Reprend les mesures d'une page de l'appli : tableau (10 points au plus), graphique et résultats, avec un espace pour vos annotations. Faire d'abord l'expérience sur sa page, puis ouvrir le compte rendu (bouton <b>📝 Compte rendu</b> de la page, ou ici). <b>Imprimer / PDF</b> permet d'imprimer ou d'enregistrer le compte rendu en PDF (choisir « Enregistrer au format PDF » comme imprimante).</p>
+  <fieldset class="noprint">
+    <legend>Expérience</legend>
+    <label>Données de la page <select id="cr-source"></select></label>
+    <button id="cr-maj">↻ Actualiser les données</button>
+    <button id="cr-imp" class="primaire">🖨 Imprimer / PDF</button>
+    <div class="petit" id="cr-info"></div>
+  </fieldset>
+  <div id="cr-feuille" class="cr-feuille">
+    <div class="cr-entete">
+      <input id="cr-titre" class="cr-titre" placeholder="Titre du TP">
+      <div class="cr-champs">
+        <label>Élève(s) <input id="cr-eleves" placeholder="Nom(s), prénom(s)"></label>
+        <label>Classe <input id="cr-classe" placeholder="ex. 1MELEC"></label>
+        <label>Date <input id="cr-date"></label>
+      </div>
+    </div>
+    <h2>Mesures</h2>
+    <div class="tableau"><table><thead id="cr-thead"></thead><tbody id="cr-tbody"></tbody></table></div>
+    <div class="petit" id="cr-note"></div>
+    <h2>Graphique</h2>
+    <img id="cr-graphe" class="cr-graphe" alt="graphique de l'expérience">
+    <div class="resultat" id="cr-res" hidden></div>
+    <h2>Annotations</h2>
+    <textarea id="cr-notes" rows="8" placeholder="Observations, interprétation des résultats, sources d'erreur, conclusion…"></textarea>
+    <div id="cr-notes-imp" class="cr-notes-imp"></div>
+    <div class="cr-pied">EXAO Arduino — Laboratoire de physique-chimie du lycée du Hainaut</div>
+  </div>
+</section>
+
 <p id="diag" class="diag"></p>
 
 <footer class="signature">
@@ -460,7 +494,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="serial-polyfill.js?v=23"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

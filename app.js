@@ -43,6 +43,7 @@ const PAGES = {
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
           etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
+  cr:   { ico: '📝', nom: 'Compte rendu', c: '#5d4037', dom: 'Outils', txt: 'Tableau, graphique et annotations, à imprimer ou en PDF', cap: 'données d\'une autre page' },
 };
 const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en développement', 'Page en cours de développement'] };
 (() => {                                           // construction du menu et des tuiles de l'accueil
@@ -53,6 +54,13 @@ const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en dé
     cles.filter(k => PAGES[k].dom === d).map(k => `<button class="tuile" data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i><div><b>${PAGES[k].nom}</b><span>${PAGES[k].txt}</span><em>${PAGES[k].cap}</em>${PAGES[k].etat ? ` <em class="${PAGES[k].etat}">${ETATS[PAGES[k].etat][0]} ${ETATS[PAGES[k].etat][1]}</em>` : ''}</div></button>`).join('') +
     '</div>').join('');
   document.querySelector('#menu [data-vue=accueil]').classList.add('actif');
+  cles.filter(k => PAGES[k].dom && k !== 'cr').forEach(k => {   // bouton « Compte rendu » sur chaque page de mesure
+    const b = document.createElement('button');
+    b.className = 'cr-bouton noprint'; b.textContent = '📝 Compte rendu';
+    b.title = 'Préparer un compte rendu avec les mesures de cette page';
+    b.onclick = () => { crSource = k; montrer('cr'); };
+    $('vue-' + k).querySelector('h1').append(b);
+  });
   cles.filter(k => PAGES[k].etat).forEach(k => {      // bandeau d'état en haut des pages pas encore validées
     const e = ETATS[PAGES[k].etat], d = document.createElement('div');
     d.className = 'statut ' + PAGES[k].etat;
@@ -64,7 +72,9 @@ const ouvrirMenu = o => { $('menu').hidden = !o; $('page').setAttribute('aria-ex
 $('page').onclick = e => { e.stopPropagation(); ouvrirMenu($('menu').hidden); };
 document.addEventListener('click', e => { if (!$('menu').hidden && !e.target.closest('#menu')) ouvrirMenu(false); });
 let vue = 'accueil';
+let crSource = null;
 function montrer(v) {
+  if (PAGES[v].dom && v !== 'cr' && v !== vue) crSource = v;
   vue = v;
   document.querySelectorAll('.vue').forEach(s => s.hidden = s.id !== 'vue-' + v);
   document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('actif', b.dataset.vue === v));
@@ -1500,7 +1510,56 @@ const ph = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph };
+/* =================== COMPTE RENDU =================== */
+// Reprend ce qu'affiche la page source (tableau, graphique, résultats) : aucune donnée n'est recalculée.
+const cr = (() => {
+  const sources = Object.keys(PAGES).filter(k => PAGES[k].dom && k !== 'cr');
+  $('cr-source').innerHTML = sources.map(k => `<option value="${k}">${PAGES[k].ico} ${PAGES[k].nom}</option>`).join('');
+  const d = new Date(); $('cr-date').value = d.toLocaleDateString('fr-FR');
+  ['cr-eleves', 'cr-classe'].forEach(id => { $(id).value = store.get(id, ''); $(id).oninput = e => store.set(id, e.target.value); });
+  const cleNotes = () => 'cr.notes.' + $('cr-source').value;
+  $('cr-notes').oninput = e => { store.set(cleNotes(), e.target.value); $('cr-notes-imp').textContent = e.target.value; };
+  $('cr-source').onchange = () => { crSource = $('cr-source').value; remplir(true); };
+  $('cr-maj').onclick = () => remplir(false);
+  $('cr-imp').onclick = () => { $('cr-notes-imp').textContent = $('cr-notes').value; window.print(); };
+
+  function lireTableau(k) {
+    const th = [...document.querySelectorAll(`#${k}-thead th`)].map(e => e.textContent.trim());
+    const lignes = [...document.querySelectorAll(`#${k}-tbody tr`)].filter(tr => !tr.querySelector('.vide'))
+      .map(tr => [...tr.children].map(td => td.textContent.trim()));
+    while (th.length && th[th.length - 1] === '') { th.pop(); lignes.forEach(l => l.pop()); }   // colonne des boutons ✕
+    return { th, lignes };
+  }
+  function choisir(lignes, n = 10) {                 // au plus n lignes, régulièrement réparties (première et dernière gardées)
+    if (lignes.length <= n) return lignes;
+    return Array.from({ length: n }, (_, i) => lignes[Math.round(i * (lignes.length - 1) / (n - 1))]);
+  }
+  function remplir(nouvelleSource) {
+    const k = $('cr-source').value;
+    if (nouvelleSource || !$('cr-titre').value) $('cr-titre').value = 'Compte rendu — ' + PAGES[k].nom;
+    const { th, lignes } = lireTableau(k), garde = choisir(lignes);
+    $('cr-thead').innerHTML = th.length ? '<tr>' + th.map(t => `<th>${t}</th>`).join('') + '</tr>' : '';
+    $('cr-tbody').innerHTML = garde.length ? garde.map(l => '<tr>' + l.map(c => `<td>${c}</td>`).join('') + '</tr>').join('')
+      : `<tr><td class="vide">Aucune mesure : faire d'abord l'expérience sur la page ${PAGES[k].nom}.</td></tr>`;
+    $('cr-note').textContent = lignes.length > garde.length ? `${garde.length} points sur ${lignes.length}, choisis régulièrement (premier et dernier compris). Le fichier CSV de la page contient toutes les mesures.` : '';
+    const cv = document.querySelector(`#vue-${k} canvas.graphe`) || $(k + '-graphe');
+    const vide = !cv || !cv.width || cv.width === 300 && cv.height === 150;
+    $('cr-graphe').hidden = vide || !lignes.length;
+    if (!$('cr-graphe').hidden) $('cr-graphe').src = cv.toDataURL('image/png');
+    const r = $(k + '-res');
+    $('cr-res').hidden = !(r && !r.hidden && r.textContent.trim());
+    $('cr-res').innerHTML = $('cr-res').hidden ? '' : r.innerHTML;
+    $('cr-notes').value = store.get(cleNotes(), ''); $('cr-notes-imp').textContent = $('cr-notes').value;
+    $('cr-info').textContent = lignes.length ? `${lignes.length} mesure${lignes.length > 1 ? 's' : ''} reprise${lignes.length > 1 ? 's' : ''} de la page ${PAGES[k].nom}.` : '';
+  }
+  function redessiner() {
+    if (crSource && sources.includes(crSource) && $('cr-source').value !== crSource) { $('cr-source').value = crSource; remplir(true); }
+    else remplir(false);
+  }
+  return { redessiner, ligne() {} };
+})();
+
+const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, cr };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });

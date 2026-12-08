@@ -98,3 +98,30 @@ h1 small{font-size:15px;font-weight:400;color:var(--gris);margin-left:6px}
 .menu button[data-etat]::before{position:absolute;top:4px;left:6px;font-size:13px}
 .menu button[data-etat=test]::before{content:"🧪"}
 .menu button[data-etat=dev]::before{content:"🚧"}
+
+/* ---------- compte rendu ---------- */
+h1 .cr-bouton{float:right;font-size:.85rem;font-weight:500;margin-top:4px}
+.cr-feuille{background:#fff;border:1px solid var(--bord);border-radius:8px;padding:14px 18px;margin:10px 0}
+.cr-feuille h2{font-size:1.05rem;margin:14px 0 6px;color:#1f4e8c}
+.cr-titre{width:100%;font-size:1.25rem;font-weight:700;border:none;border-bottom:2px solid #1f4e8c;padding:4px 0;margin-bottom:8px;box-sizing:border-box}
+.cr-champs{display:flex;flex-wrap:wrap;gap:6px 18px}
+.cr-champs input{min-width:9em}
+.cr-graphe{display:block;max-width:100%;border:1px solid var(--bord);border-radius:6px}
+#cr-notes{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--bord);border-radius:6px}
+.cr-notes-imp,.cr-pied{display:none}
+@media print{
+  body *{visibility:hidden}
+  #cr-feuille,#cr-feuille *{visibility:visible}
+  #cr-feuille{position:absolute;left:0;top:0;width:100%;border:none;padding:0;margin:0}
+  #cr-notes{display:none}
+  .cr-notes-imp{display:block;white-space:pre-wrap;min-height:6cm;border:1px solid #999;border-radius:4px;padding:8px;
+    background:repeating-linear-gradient(#fff 0 27px,#ccc 27px 28px)}
+  .cr-pied{display:block;margin-top:10px;font-size:9pt;color:#666;text-align:right}
+  .cr-titre,.cr-champs input{border:none!important;background:none}
+  .cr-champs input{border-bottom:1px dotted #999!important}
+  .cr-graphe{max-height:9cm;margin:0 auto}
+  .tableau{max-height:none!important;overflow:visible!important}
+  table{font-size:10pt} th,td{padding:2px 6px}
+  .resultat{background:#f1f4fa;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  @page{size:A4;margin:12mm}
+}
