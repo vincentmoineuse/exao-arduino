@@ -733,9 +733,21 @@ const mvt = (() => {
     if (t >= tFin) arreter();
     else if (pts.length % 5 === 0) dessiner();
   }
+  // points aberrants isolés (écho parasite sur la main, le bras, un objet voisin) : un point qui s'écarte
+  // de plus de 1,5 cm de ses deux voisins alors que ceux-ci sont cohérents entre eux est retiré.
+  let nAberrants = 0;
+  function retirerAberrants() {
+    let n = 0;
+    for (let k = 1; k < pts.length - 1; k++) {
+      const m = (pts[k - 1].x + pts[k + 1].x) / 2, ecart = Math.abs(pts[k].x - m), local = Math.abs(pts[k + 1].x - pts[k - 1].x);
+      if (ecart > 0.015 && ecart > 2 * local) { pts.splice(k, 1); n++; k--; }
+    }
+    return n;
+  }
   function arreter() {
     if (!acq) return;
     acq = false; envoyer('MV0', true);
+    nAberrants = $('mvt-filtre').checked ? retirerAberrants() : 0;
     if (attente) { clearTimeout(attente); attente = null; }
     $('mvt-go').textContent = "▶ Lancer l'acquisition"; $('mvt-go').classList.add('primaire');
     dessiner();
@@ -745,7 +757,7 @@ const mvt = (() => {
     if (!port) { alert("Connectez d'abord le boîtier ultrasons."); return; }
     if (boitier && boitier !== 'ultra') { alert("Le boîtier branché n'est pas le boîtier ultrasons."); return; }
     if (pts.length && !confirm("Une nouvelle acquisition efface la précédente. Continuer ?")) return;
-    pts.length = 0; calc = []; t0 = null; x0 = null; nPerdus = 0; tFin = num($('mvt-duree').value);
+    pts.length = 0; calc = []; t0 = null; x0 = null; nPerdus = 0; nAberrants = 0; tFin = num($('mvt-duree').value);
     if (!(await envoyer('MV1'))) return;
     acq = true;
     $('mvt-go').textContent = '■ Arrêter'; $('mvt-go').classList.remove('primaire');
@@ -789,7 +801,8 @@ const mvt = (() => {
       const t = calc.map(q => q.t), rx = regression(t, calc.map(q => q.x));
       const ok = calc.filter(q => isFinite(q.v)), rv = regression(ok.map(q => q.t), ok.map(q => q.v));
       const d = calc[calc.length - 1].x - calc[0].x, dur = calc[calc.length - 1].t - calc[0].t;
-      res.innerHTML = `Déplacement : ${fmt(d * 100, 1)} cm en ${fmt(dur, 2)} s — vitesse moyenne ${fmt(d / dur, 3)} m/s<br>` +
+      res.innerHTML = (nAberrants ? `${nAberrants} point${nAberrants > 1 ? 's' : ''} aberrant${nAberrants > 1 ? 's' : ''} isolé${nAberrants > 1 ? 's' : ''} retiré${nAberrants > 1 ? 's' : ''} (écho parasite).<br>` : '') +
+        `Déplacement : ${fmt(d * 100, 1)} cm en ${fmt(dur, 2)} s — vitesse moyenne ${fmt(d / dur, 3)} m/s<br>` +
         `Si le mouvement est <b>uniforme</b>, x(t) est une droite : x = ${fmt(rx.a, 3)} × t ${rx.b < 0 ? '−' : '+'} ${fmt(Math.abs(rx.b), 3)} (R² = ${rx.r2.toFixed(3).replace('.', ',')}) → v ≈ ${fmt(rx.a, 3)} m/s<br>` +
         (rv ? `S'il est <b>uniformément varié</b>, v(t) est une droite : v = ${fmt(rv.a, 3)} × t ${rv.b < 0 ? '−' : '+'} ${fmt(Math.abs(rv.b), 3)} (R² = ${rv.r2.toFixed(3).replace('.', ',')}) → a ≈ ${fmt(rv.a, 3)} m/s²` : '');
       res.hidden = false;

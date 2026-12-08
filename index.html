@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
 </head>
 <body>
 
@@ -285,6 +285,7 @@
     <button id="mvt-csv">Exporter CSV</button>
     <br>
     <label><input type="checkbox" id="mvt-origine" checked> Origine x = 0 à la position de départ</label>
+    <label title="Retire à la fin de l'acquisition un point isolé qui s'écarte de plus de 1,5 cm de ses voisins (écho parasite)"><input type="checkbox" id="mvt-filtre" checked> Retirer les points aberrants isolés</label>
     <label>Température de l'air <input type="number" id="mvt-theta" step="0.5" value="20"> °C</label>
     <label>Décalage du zéro <input type="number" id="mvt-decal" step="0.1" value="1.8"> cm</label>
     <button id="mvt-etal" title="Placer l'écran à une distance connue, puis saisir la distance mesurée au réglet">Étalonner au réglet</button>
@@ -459,7 +460,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="serial-polyfill.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
