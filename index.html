@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=23">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body>
 
@@ -453,6 +453,102 @@
 </section>
 
 
+<!-- ================= SPECTROPHOTOMÈTRE ================= -->
+<section id="vue-spec" class="vue" hidden>
+  <h1>Spectrophotomètre</h1>
+  <p class="info">Boîtier mini spectro (d'après le Mini spectro du lycée Valin) : capteur spectral AS7341 (8 longueurs d'onde de 415 à 680 nm, ou AS7262 : 6 longueurs d'onde) face à une LED blanche, de part et d'autre d'une cuve de 10 mm, sketch <b>spectro_as7341</b> (ou <b>spectro_as7262</b>). Toujours commencer par le <b>blanc</b> (cuve remplie du solvant), capuchon posé. Cuve tenue par les faces dépolies, faces lisses dans l'axe de la lumière.</p>
+  <div class="afficheurs">
+    <div class="afficheur" style="--c:#5e35b1">
+      <div class="nom">Mesure en direct
+        <select id="spec-aff" class="petit"><option value="A">absorbance A</option><option value="T">transmittance T (%)</option><option value="I">intensité reçue</option></select></div>
+      <canvas id="spec-barres" class="barres-spec"></canvas>
+      <div class="spec-lam">Longueur d'onde de travail <select id="spec-lam"></select>
+        <button id="spec-lmax">λ<sub>max</sub> du dernier spectre</button>
+        <span class="spec-a">A = <b id="spec-aval">—</b></span></div>
+      <div class="detail" id="spec-detail">Connectez le boîtier spectro.</div>
+    </div>
+  </div>
+
+  <fieldset>
+    <legend>1. Blanc (référence)</legend>
+    <button id="spec-blanc" class="primaire">Faire le blanc (cuve de solvant)</button>
+    <span class="petit" id="spec-etat-blanc">Pas encore de blanc : les absorbances ne peuvent pas être calculées.</span>
+    <div class="petit">L'intensité de la LED (et si besoin le gain du capteur) se règle automatiquement à ce moment-là (environ 10 s), puis reste fixe. Refaire le blanc si on change de solvant, de cuve ou si le boîtier a été débranché.</div>
+  </fieldset>
+
+  <div class="ligne">
+    <label>2. Type de mesure
+      <select id="spec-mode">
+        <option value="abs">Absorbance à la longueur d'onde de travail</option>
+        <option value="spectre">Spectre d'absorption A = f(λ)</option>
+        <option value="etal">Loi de Beer-Lambert : étalonnage et dosage</option>
+        <option value="cin">Suivi cinétique A = f(t)</option>
+        <option value="emis">Spectre d'une source lumineuse (LED du boîtier éteinte)</option>
+      </select></label>
+  </div>
+
+  <fieldset id="spec-zabs">
+    <legend>Absorbance à une longueur d'onde</legend>
+    <label>Nom <input id="spec-anom" placeholder="Mesure 1" size="16"></label>
+    <button id="spec-ames" class="primaire">+ Mesurer l'absorbance</button>
+    <button id="spec-raz-abs" class="danger">Effacer tout</button>
+    <button id="spec-csv-abs">Exporter CSV</button> <button id="spec-cp-abs">Copier (tableur)</button>
+    <div class="petit">Choisir la longueur d'onde de travail ci-dessus. Les absorbances aux autres longueurs d'onde sont aussi gardées.</div>
+  </fieldset>
+
+  <fieldset id="spec-zspectre" hidden>
+    <legend>Spectre d'absorption</legend>
+    <label>Nom <input id="spec-nom" placeholder="Échantillon 1" size="16"></label>
+    <button id="spec-mes" class="primaire">+ Mesurer le spectre</button>
+    <button id="spec-raz-spectre" class="danger">Effacer tout</button>
+    <button id="spec-csv-spectre">Exporter CSV</button> <button id="spec-cp-spectre">Copier (tableur)</button>
+    <div class="petit">Chaque spectre est la moyenne des dernières mesures (environ 3 s). Plusieurs spectres peuvent être superposés.</div>
+  </fieldset>
+
+  <fieldset id="spec-zetal" hidden>
+    <legend>Loi de Beer-Lambert</legend>
+    <label>Concentration c <input type="number" id="spec-c" step="any" min="0"></label>
+    <label>unité <input id="spec-u" value="mmol/L" size="7"></label>
+    <button id="spec-pt" class="primaire">+ Enregistrer la solution étalon</button>
+    <label>Modélisation <select id="spec-modele"><option value="o">droite linéaire A = k·c</option><option value="a">droite affine A = a·c + b</option></select></label>
+    <button id="spec-raz-etal" class="danger">Effacer tout</button>
+    <button id="spec-csv-etal">Exporter CSV</button> <button id="spec-cp-etal">Copier (tableur)</button>
+    <div class="ligne"><b>Cuves X (inconnues)</b> : <label>nom <input id="spec-xnom" placeholder="X1" size="8"></label>
+      <button id="spec-xmes">Mesurer et calculer c</button></div>
+    <div class="petit">Décocher un point dans le tableau pour l'exclure de la modélisation (point aberrant). La longueur d'onde peut être changée après coup : toutes les absorbances sont gardées.</div>
+  </fieldset>
+
+  <fieldset id="spec-zcin" hidden>
+    <legend>Suivi cinétique A(t)</legend>
+    <label>Δt <select id="spec-dt"><option>2</option><option selected>5</option><option>10</option><option>15</option><option>30</option><option>60</option></select> s</label>
+    <label>délai avant départ <input type="number" id="spec-delai" value="0" min="0" step="1" style="width:5em"> s</label>
+    <label>durée <input type="number" id="spec-duree" value="0" min="0" step="10" style="width:6em"> s (0 = sans limite)</label>
+    <button id="spec-auto" class="primaire">▶ Démarrer</button>
+    <button id="spec-man">+ Point manuel</button>
+    <button id="spec-raz-cin" class="danger">Effacer tout</button>
+    <button id="spec-csv-cin">Exporter CSV</button> <button id="spec-cp-cin">Copier (tableur)</button>
+    <div class="ligne"><label>Temps en <select id="spec-tu"><option value="s">secondes</option><option value="min">minutes</option></select></label>
+      <label>Modélisation <select id="spec-cmod"><option value="">aucune</option><option value="lin">droite A = a·t + b</option><option value="exp">ordre 1 : A = A₀·exp(−k·t)</option></select></label>
+      <span class="petit" id="spec-cin-etat"></span></div>
+    <div class="petit">Faire le blanc, mélanger les réactifs, placer la cuve et démarrer aussitôt (le délai laisse le temps de fermer le capuchon).</div>
+  </fieldset>
+
+  <fieldset id="spec-zemis" hidden>
+    <legend>Spectre d'une source</legend>
+    <label>Nom <input id="spec-snom" placeholder="Source 1" size="16"></label>
+    <button id="spec-gain">Régler le gain sur cette source</button>
+    <button id="spec-smes" class="primaire">+ Capturer le spectre</button>
+    <button id="spec-raz-emis" class="danger">Effacer tout</button>
+    <button id="spec-csv-emis">Exporter CSV</button>
+    <div class="petit">La LED du boîtier est éteinte dans ce mode. Retirer la cuve, orienter la source (lampe, LED de couleur…) vers l'ouverture du couvercle, puis régler le gain. Intensités relatives (maximum = 1), sans correction de la sensibilité du capteur.</div>
+  </fieldset>
+
+  <div class="resultat" id="spec-res" hidden></div>
+  <canvas id="spec-graphe" class="graphe"></canvas>
+  <div class="tableau"><table><thead id="spec-thead"></thead><tbody id="spec-tbody"></tbody></table></div>
+  <div class="tableau" id="spec-zx" hidden><table><thead id="spec-xhead"></thead><tbody id="spec-xbody"></tbody></table></div>
+</section>
+
 <!-- ================= COMPTE RENDU ================= -->
 <section id="vue-cr" class="vue" hidden>
   <h1>Compte rendu d'expérience</h1>
@@ -494,7 +590,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="serial-polyfill.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

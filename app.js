@@ -8,6 +8,9 @@
      Mouvement            : "X;temps_ms;echo_µs"        (même boîtier ultrasons, après la commande MV1 ; MV0 pour revenir)
      Tachymètre           : "R;f_impulsions_Hz;n"
      pH-mètre             : "H;pH;tension_mV;n_points" et "CALH;pH1;mV1;pH2;mV2;pH3;mV3" (commandes CA<pH>, CB<pH>, CC<pH>, RAZ, CAL)
+     Spectrophotomètre    : AS7341 "SP;gain;sat;F415;F445;F480;F515;F555;F590;F630;F680;CLEAR;NIR"
+                            ou AS7262 "SP;gain;sat;V450;B500;G550;Y570;O600;R650",
+                            "SPI;gain;t_ms;led;mli;capteur", "SPE;erreur" (commandes AUTO, G<n>, P<mli>, L0, L1, INFO)
    Voltmètre-ampèremètre v2 : "M;...;sat;P;phi" (puissance active en W, déphasage en degrés ou NA)
    Commandes envoyées au voltmètre-ampèremètre : ZU, ZI, GU<gain>, GI<gain>, RAZ
    Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse */
@@ -26,8 +29,8 @@ const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
 /* =================== navigation =================== */
 // chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
-const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph' };
-const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre' };
+const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph', spec: 'spec' };
+const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre', spec: 'Spectrophotomètre' };
 // pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
 const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
@@ -43,6 +46,8 @@ const PAGES = {
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
           etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
+  spec: { ico: '🌈', nom: 'Spectrophotomètre', court: 'Spectro', c: '#5e35b1', dom: 'Chimie', txt: 'Spectre, absorbance, Beer-Lambert, cinétique', cap: 'capteur AS7341 (ou AS7262)',
+          etat: 'dev', note: "le capteur AS7341 n'est pas encore au labo ; les sketchs spectro_as7341 / spectro_as7262, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
   cr:   { ico: '📝', nom: 'Compte rendu', c: '#5d4037', dom: 'Outils', txt: 'Tableau, graphique et annotations, à imprimer ou en PDF', cap: 'données d\'une autre page' },
 };
 const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en développement', 'Page en cours de développement'] };
@@ -173,6 +178,7 @@ function identifier(p) {
   if (p[0] === 'X' && p.length >= 3) return 'mvt';
   if (p[0] === 'R' && p.length >= 3) return 'tach';
   if ((p[0] === 'H' && p.length >= 4) || (p[0] === 'CALH' && p.length >= 7)) return 'ph';
+  if ((p[0] === 'SP' && p.length >= 9) || p[0] === 'SPI' || p[0] === 'SPE') return 'spec';
   return null;
 }
 
@@ -253,7 +259,7 @@ function graduations(min, max, n) {
 }
 
 /* Tracé : series = [{nom, couleur, pts:[[x,y]...], ligne:true}], droite = {a,b} (optionnelle) */
-function tracer(canvas, { series, xlabel, ylabel, droite, x0, y0 }) {
+function tracer(canvas, { series, xlabel, ylabel, droite, x0, y0, traits }) {
   const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
   if (!W || !H) return;
   canvas.width = W * dpr; canvas.height = H * dpr;
@@ -282,6 +288,11 @@ function tracer(canvas, { series, xlabel, ylabel, droite, x0, y0 }) {
     g.save(); g.beginPath(); g.rect(L, T, w, h); g.clip();
     g.strokeStyle = '#b3261e'; g.setLineDash([6, 4]); g.lineWidth = 1.5; g.beginPath();
     g.moveTo(X(gx.min), Y(droite.a * gx.min + droite.b)); g.lineTo(X(gx.max), Y(droite.a * gx.max + droite.b)); g.stroke(); g.restore();
+  }
+  if (traits) {                                   // traits pointillés facultatifs : [{couleur, pts:[[x,y]...]}]
+    g.save(); g.beginPath(); g.rect(L, T, w, h); g.clip(); g.setLineDash([4, 4]); g.lineWidth = 1.2;
+    traits.forEach(t => { g.strokeStyle = t.couleur; g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); });
+    g.restore();
   }
   let lx = L + 8;
   series.forEach(s => {
@@ -1510,6 +1521,371 @@ const ph = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
+/* =================== SPECTROPHOTOMÈTRE (en cours de développement) =================== */
+const spec = (() => {
+  const CAPTEURS = { AS7341: [415, 445, 480, 515, 555, 590, 630, 680], AS7262: [450, 500, 550, 570, 600, 650] };
+  const PAL = ['#5e35b1', '#1f4e8c', '#c0392b', '#2e7d32', '#b8860b', '#00838f', '#8c3b1f', '#37474f'];
+  let capt = 'AS7341', LAM = CAPTEURS.AS7341, NC = 8;
+  let live = null, info = null, blanc = null, attente = null;
+  const hist = [], mesures = [], spectres = [], etal = [], inconnus = [], cin = [], emis = [];
+  const mode = () => $('spec-mode').value;
+  const iLam = () => Math.min(+$('spec-lam').value || 0, NC - 1);
+
+  // couleur approximative d'une longueur d'onde (pour les barres et les points du spectre)
+  function couleurLambda(l) {
+    let r = 0, g = 0, b = 0;
+    if (l < 440) { r = (440 - l) / 60; b = 1; } else if (l < 490) { g = (l - 440) / 50; b = 1; } else if (l < 510) { g = 1; b = (510 - l) / 20; }
+    else if (l < 580) { r = (l - 510) / 70; g = 1; } else if (l < 645) { r = 1; g = (645 - l) / 65; } else r = 1;
+    const f = l < 420 ? 0.3 + 0.7 * (l - 380) / 40 : l > 700 ? 0.3 + 0.7 * (780 - l) / 80 : 1;
+    const c = v => Math.round(235 * Math.pow(v * f, 0.8)).toString(16).padStart(2, '0');
+    return '#' + c(r) + c(g) + c(b);
+  }
+  const teinteLambda = l => {                    // teinte (0-360°) de la couleur d'une longueur d'onde
+    const h = couleurLambda(l), r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn || 1;
+    let t = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    t *= 60; if (l < 440) t = 270 - (440 - l) * 0.5; return (t + 360) % 360;
+  };
+  let COUL = LAM.map(couleurLambda);
+  function choisirCapteur(nom) {
+    if (nom === capt) return;
+    const avait = blanc || mesures.length || spectres.length || etal.length || inconnus.length || cin.length || emis.length;
+    capt = nom; LAM = CAPTEURS[nom]; NC = LAM.length; COUL = LAM.map(couleurLambda);
+    blanc = null; [hist, mesures, spectres, etal, inconnus, cin, emis].forEach(a => a.length = 0);
+    remplirLam();
+    $('spec-etat-blanc').textContent = `Capteur ${nom} détecté (${NC} longueurs d'onde)` + (avait ? ' : blanc et mesures effacés, refaire le blanc.' : '.');
+    dessiner();
+  }
+  function remplirLam() {
+    const k = LAM.reduce((a, l, i) => Math.abs(l - 555) < Math.abs(LAM[a] - 555) ? i : a, 0);
+    $('spec-lam').innerHTML = LAM.map((l, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${l} nm</option>`).join('');
+  }
+  remplirLam();
+
+  const norm = f => f.I.slice(0, NC).map(v => v / f.g);                    // intensités ramenées au gain ×1
+  const absorb = I => blanc ? I.map((v, i) => (v > 0 && blanc.N[i] > 0) ? Math.log10(blanc.N[i] / v) : NaN) : null;
+  function moyenneTrames(ms, nMax) {
+    const r = recent(hist, ms).slice(-nMax);
+    if (!r.length) return null;
+    return { N: LAM.map((_, i) => moyenne(r.map(f => norm(f)[i]))), sat: r.some(f => f.sat), g: r[r.length - 1].g, n: r.length };
+  }
+  function lambdaMax(A) {                         // canal le plus absorbant, affiné par une parabole sur les 3 canaux voisins
+    let i = 0; A.forEach((a, k) => { if (isFinite(a) && (!isFinite(A[i]) || a > A[i])) i = k; });
+    if (!isFinite(A[i])) return null;
+    const n = A.length;
+    if (i === 0 || i === n - 1 || !isFinite(A[i - 1]) || !isFinite(A[i + 1])) return { l: LAM[i], a: A[i], bord: i === 0 || i === n - 1 };
+    const [x0, x1, x2] = [LAM[i - 1], LAM[i], LAM[i + 1]], [y0, y1, y2] = [A[i - 1], A[i], A[i + 1]];
+    const d = (x0 - x1) * (x0 - x2) * (x1 - x2);
+    const a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / d, b = (x2 * x2 * (y0 - y1) + x1 * x1 * (y2 - y0) + x0 * x0 * (y1 - y2)) / d;
+    let l = a < 0 ? -b / (2 * a) : x1; l = Math.min(x2, Math.max(x0, l));
+    return { l, a: A[i], bord: false };
+  }
+  function teinte(l) {                            // couleur absorbée -> couleur perçue (étoile chromatique simplifiée)
+    const t = [[435, 'violet', 'jaune-vert'], [480, 'bleu', 'jaune'], [490, 'bleu-vert', 'orange'], [500, 'vert-bleu', 'rouge'], [560, 'vert', 'pourpre (magenta)'],
+               [580, 'jaune-vert', 'violet'], [595, 'jaune', 'bleu'], [605, 'orange', 'bleu-vert'], [800, 'rouge', 'vert-bleu']];
+    return t.find(x => l < x[0]);
+  }
+  function cercle(l) {                            // petit cercle chromatique : couleur absorbée et couleur perçue (opposée)
+    const h = teinteLambda(l), pos = a => { const r = 41, t = (a - 90) * Math.PI / 180; return `left:${48 + r * Math.cos(t)}px;top:${48 + r * Math.sin(t)}px`; };
+    const t = teinte(l);
+    return `<div class="cercle-chr"><div class="roue"><span class="pt" style="${pos(h)}" title="absorbée"></span><span class="pt perc" style="${pos(h + 180)}" title="perçue"></span></div>` +
+      `<div>○ lumière absorbée : <b>${t[1]}</b> (≈ ${fmt(l, 0)} nm)<br>● couleur perçue de la solution : <b>${t[2]}</b><br><span class="petit">Couleurs diamétralement opposées sur le cercle chromatique (couleurs complémentaires).</span></div></div>`;
+  }
+
+  function ligne(p) {
+    if (p[0] === 'SPE') { $('spec-detail').innerHTML = `<span class="alerte">${p.slice(1).join(' ')}</span>`; return; }
+    if (p[0] === 'SPI') {
+      info = { g: num(p[1]), ms: num(p[2]), led: p[3] === '1', mli: num(p[4]), capt: p[5] };
+      if (CAPTEURS[info.capt]) choisirCapteur(info.capt);
+      if ((mode() === 'emis') === info.led) envoyer(mode() === 'emis' ? 'L0' : 'L1', true);   // carte redémarrée : remettre la LED dans l'état voulu
+      if (attente && attente.etape === 'gain') { attente.etape = 'mesure'; attente.acc = []; $('spec-etat-blanc').textContent = 'LED réglée, mesure du blanc…'; }
+      afficherDirect(); return;
+    }
+    const n = p.length - 3;
+    choisirCapteur(n >= 10 ? 'AS7341' : n === 6 ? 'AS7262' : capt);
+    const f = { date: Date.now(), g: num(p[1]), sat: p[2] === '1', I: p.slice(3, 3 + NC).map(num) };
+    if (!isFinite(f.g) || f.I.length < NC || f.I.some(v => !isFinite(v))) return;
+    live = f; hist.push(f); if (hist.length > 12) hist.shift();
+    if (attente && attente.etape === 'mesure' && (!info || f.g === info.g)) {
+      attente.acc.push(f);
+      if (attente.acc.length >= 2) finirBlanc();
+    }
+    if (attente && Date.now() - attente.t0 > 40000) { attente = null; $('spec-etat-blanc').textContent = 'Blanc non abouti (pas de réponse du boîtier) : réessayer.'; }
+    afficherDirect();
+  }
+
+  function afficherDirect() {
+    if (!live) return;
+    const N = norm(live), A = absorb(N), aff = $('spec-aff').value;
+    let vals, ymax, fmtv;
+    if (aff === 'A' && A) { vals = A; ymax = Math.max(0.5, ...A.filter(isFinite).map(a => Math.ceil(a * 2) / 2)); fmtv = v => fmt(v, 3); }
+    else if (aff === 'T' && A) { vals = A.map(a => 100 * 10 ** -a); ymax = Math.max(100, ...vals.filter(isFinite)); fmtv = v => fmt(v, 1); }
+    else { vals = live.I.slice(0, NC).map(v => v / 65535 * 100); ymax = 100; fmtv = v => fmt(v, 0); }
+    barres($('spec-barres'), vals, ymax, fmtv, aff !== 'I' && !A ? 'faire le blanc pour afficher A ou T' : aff === 'I' || !A ? '% de la pleine échelle' : '');
+    $('spec-aval').textContent = A ? fmt(A[iLam()], 3) : '—';
+    const gb = blanc && Math.abs(live.g - blanc.g) > 1e-6;
+    $('spec-detail').innerHTML = `capteur ${capt} — gain ×${String(live.g).replace('.', ',')}` + (info ? ` — intégration ${fmt(info.ms, 0)} ms — LED ${info.led ? 'réglée à ' + fmt(info.mli / 255 * 100, 0) + ' %' : 'éteinte'}` : '') +
+      (live.sat ? ' — <span class="alerte">saturation : ' + (mode() === 'emis' ? 'régler le gain' : 'refaire le blanc (la LED sera baissée)') + '</span>' : '') +
+      (gb && mode() !== 'emis' ? ' — <span class="alerte">gain modifié depuis le blanc : refaire le blanc</span>' : '');
+  }
+  function barres(cv, vals, ymax, fmtv, note) {
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const T = 18, B = 20, h = H - T - B, pas = W / NC, l = pas * 0.62, k = iLam();
+    g.font = '12px system-ui,sans-serif'; g.textAlign = 'center';
+    vals.forEach((v, i) => {
+      const x = i * pas + (pas - l) / 2, hv = isFinite(v) ? Math.max(0, Math.min(1, v / ymax)) * h : 0;
+      g.fillStyle = COUL[i]; g.fillRect(x, T + h - hv, l, hv);
+      if (i === k) { g.strokeStyle = '#1d2330'; g.lineWidth = 2; g.strokeRect(x - 2, T + h - hv - 2, l + 4, hv + 2); }
+      g.fillStyle = '#1d2330'; g.fillText(isFinite(v) ? fmtv(v) : '—', x + l / 2, T + h - hv - 5);
+      g.fillStyle = i === k ? '#1d2330' : '#5b6475'; g.font = (i === k ? 'bold ' : '') + '12px system-ui,sans-serif'; g.fillText(LAM[i], x + l / 2, H - 5); g.font = '12px system-ui,sans-serif';
+    });
+    g.strokeStyle = '#8a92a3'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, T + h + 0.5); g.lineTo(W, T + h + 0.5); g.stroke();
+    if (note) { g.textAlign = 'left'; g.fillStyle = '#5b6475'; g.fillText(note, 4, 12); }
+  }
+
+  /* ---- blanc ---- */
+  $('spec-blanc').onclick = async () => {
+    if (!live) { alert("Connectez d'abord le boîtier spectro."); return; }
+    if (mode() === 'emis') { alert("Le blanc se fait LED allumée : choisir d'abord un autre type de mesure."); return; }
+    attente = { etape: 'gain', t0: Date.now() };
+    $('spec-etat-blanc').textContent = 'Réglage de la LED puis mesure du blanc… (environ 10 s, ne pas toucher la cuve)';
+    if (!await envoyer('AUTO')) attente = null;
+  };
+  function finirBlanc() {
+    const r = attente.acc; attente = null;
+    const N = LAM.map((_, i) => moyenne(r.map(f => norm(f)[i])));
+    const sat = r.some(f => f.sat), max = Math.max(...r.map(f => Math.max(...f.I.slice(0, NC))));
+    blanc = { N, g: r[0].g, date: Date.now() };
+    const faibles = LAM.filter((_, i) => r[0].I[i] < (capt === 'AS7262' ? 2 : 300));
+    $('spec-etat-blanc').innerHTML = `✔ Blanc fait à ${new Date().toLocaleTimeString('fr-FR')} (gain ×${String(blanc.g).replace('.', ',')}` + (info ? `, LED ${fmt(info.mli / 255 * 100, 0)} %` : '') + ').' +
+      (sat ? ' <span class="alerte">Saturation : LED trop lumineuse même au minimum (augmenter la résistance série).</span>' : '') +
+      (faibles.length ? ` <span class="alerte">Signal faible à ${faibles.join(', ')} nm : absorbances peu fiables à ces longueurs d'onde.</span>` : '') +
+      (capt === 'AS7341' && max < 2000 ? ' <span class="alerte">Très peu de lumière : capuchon, LED et alignement à vérifier.</span>' : '');
+    afficherDirect(); dessiner();
+  }
+  const lireA = (ms, n) => {
+    if (!live) { alert("Aucune mesure reçue : connectez le boîtier spectro."); return null; }
+    if (!blanc) { alert("Faire d'abord le blanc (cuve remplie du solvant)."); return null; }
+    const m = moyenneTrames(ms, n); if (!m) { alert('Mesures interrompues : vérifier la connexion.'); return null; }
+    if (m.sat && !confirm('Le capteur sature (absorbance faussée). Enregistrer quand même ?')) return null;
+    return absorb(m.N);
+  };
+  function copier(entetes, lignes) {
+    if (!lignes.length) { alert('Aucune mesure à copier.'); return; }
+    const c = v => typeof v === 'number' ? (isFinite(v) ? String(+v.toPrecision(8)).replace('.', ',') : '') : String(v ?? '');
+    const txt = [entetes, ...lignes].map(l => l.map(c).join('\t')).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => alert('Tableau copié : le coller dans le tableur (Ctrl+V).'), () => alert("Copie impossible dans ce navigateur : utiliser l'export CSV."));
+  }
+
+  /* ---- modes ---- */
+  $('spec-mode').onchange = () => {
+    const m = mode();
+    ['abs', 'spectre', 'etal', 'cin', 'emis'].forEach(k => $('spec-z' + k).hidden = k !== m);
+    $('spec-zx').hidden = m !== 'etal';
+    envoyer(m === 'emis' ? 'L0' : 'L1', true);
+    if (m !== 'cin') cinArreter();
+    dessiner();
+  };
+  $('spec-aff').onchange = afficherDirect;
+  $('spec-lam').onchange = () => { afficherDirect(); dessiner(); };
+  $('spec-modele').onchange = dessiner; $('spec-tu').onchange = dessiner; $('spec-cmod').onchange = dessiner;
+  $('spec-lmax').onclick = () => {
+    const s = spectres[spectres.length - 1]; if (!s) { alert("Mesurer d'abord un spectre (type de mesure « Spectre d'absorption »)."); return; }
+    const lm = lambdaMax(s.A); if (!lm) return;
+    let k = 0; LAM.forEach((l, i) => { if (Math.abs(l - lm.l) < Math.abs(LAM[k] - lm.l)) k = i; });
+    $('spec-lam').value = k; afficherDirect(); dessiner();
+  };
+
+  // absorbance à une longueur d'onde
+  $('spec-ames').onclick = () => {
+    const A = lireA(4000, 3); if (!A) return;
+    const nom = $('spec-anom').value.trim() || 'Mesure ' + (mesures.length + 1);
+    mesures.push({ nom, A }); $('spec-anom').value = ''; $('spec-anom').placeholder = 'Mesure ' + (mesures.length + 1); dessiner();
+  };
+  $('spec-raz-abs').onclick = () => { if (confirmerRaz(mesures)) { mesures.length = 0; dessiner(); } };
+  const tabAbs = () => [['Nom', ...LAM.map(l => `A ${l} nm`)], mesures.map(q => [q.nom, ...q.A])];
+  $('spec-csv-abs').onclick = () => exporterCSV('absorbances', ...tabAbs());
+  $('spec-cp-abs').onclick = () => copier(...tabAbs());
+
+  // spectre
+  $('spec-mes').onclick = () => {
+    const A = lireA(4000, 3); if (!A) return;
+    const nom = $('spec-nom').value.trim() || 'Échantillon ' + (spectres.length + 1);
+    spectres.push({ nom, A }); $('spec-nom').value = ''; $('spec-nom').placeholder = 'Échantillon ' + (spectres.length + 1); dessiner();
+  };
+  $('spec-raz-spectre').onclick = () => { if (confirmerRaz(spectres)) { spectres.length = 0; dessiner(); } };
+  const tabSpectre = () => [['λ (nm)', ...spectres.map(s => 'A ' + s.nom)], LAM.map((l, i) => [l, ...spectres.map(s => s.A[i])])];
+  $('spec-csv-spectre').onclick = () => exporterCSV('spectre_absorption', ...tabSpectre());
+  $('spec-cp-spectre').onclick = () => copier(...tabSpectre());
+
+  // Beer-Lambert
+  const modele = () => {
+    const i = iLam(), pts = etal.filter(q => !q.ex && isFinite(q.A[i]));
+    if (pts.length < 2) return null;
+    if ($('spec-modele').value === 'a') { const r = regression(pts.map(q => q.c), pts.map(q => q.A[i])); return r && { ...r, pts }; }
+    const sxy = pts.reduce((s, q) => s + q.c * q.A[i], 0), sxx = pts.reduce((s, q) => s + q.c * q.c, 0);
+    if (!sxx) return null;
+    const a = sxy / sxx, my = moyenne(pts.map(q => q.A[i]));
+    const ssr = pts.reduce((s, q) => s + (q.A[i] - a * q.c) ** 2, 0), sst = pts.reduce((s, q) => s + (q.A[i] - my) ** 2, 0);
+    return { a, b: 0, r2: sst ? 1 - ssr / sst : 1, pts };
+  };
+  $('spec-pt').onclick = () => {
+    const c = num($('spec-c').value); if (!(c >= 0)) { alert('Saisissez la concentration de la solution étalon.'); $('spec-c').focus(); return; }
+    const A = lireA(4000, 3); if (!A) return;
+    const k = etal.findIndex(q => q.c === c); if (k >= 0) { etal[k].A = A; etal[k].ex = false; } else etal.push({ c, A, ex: false });
+    etal.sort((a, b) => a.c - b.c); $('spec-c').value = ''; $('spec-c').focus(); dessiner();
+  };
+  $('spec-xmes').onclick = () => {
+    const A = lireA(4000, 3); if (!A) return;
+    const nom = $('spec-xnom').value.trim() || 'X' + (inconnus.length + 1);
+    inconnus.push({ nom, A }); $('spec-xnom').value = ''; $('spec-xnom').placeholder = 'X' + (inconnus.length + 1); dessiner();
+  };
+  $('spec-raz-etal').onclick = () => { if ((etal.length || inconnus.length) && confirm('Effacer les solutions étalons et les cuves X ?')) { etal.length = 0; inconnus.length = 0; dessiner(); } };
+  const tabEtal = () => {
+    const m = modele(), u = $('spec-u').value, i = iLam();
+    return [['solution', `c (${u})`, 'utilisé', ...LAM.map(l => `A ${l} nm`)],
+      [...etal.map(q => ['étalon', q.c, q.ex ? 'non' : 'oui', ...q.A]), ...inconnus.map(x => [x.nom, m ? (x.A[i] - m.b) / m.a : '', 'cuve X', ...x.A])]];
+  };
+  $('spec-csv-etal').onclick = () => exporterCSV('loi_beer_lambert', ...tabEtal());
+  $('spec-cp-etal').onclick = () => copier(...tabEtal());
+
+  // cinétique : Δt, délai avant départ, durée totale
+  let cinTimer = null, cinDecompte = null;
+  function pointCin() {
+    const A = lireA(2000, 1); if (!A) { cinArreter(); return; }
+    const t = tempsDepuis(cin); cin.push({ t, A }); dessiner();
+    const d = num($('spec-duree').value);
+    if (d > 0 && t >= d - 1e-6) { cinArreter(); $('spec-cin-etat').textContent = 'Acquisition terminée (durée atteinte).'; }
+  }
+  function cinArreter() {
+    clearInterval(cinTimer); clearInterval(cinDecompte); cinTimer = cinDecompte = null;
+    $('spec-auto').textContent = '▶ Démarrer'; $('spec-auto').classList.add('primaire');
+    if (/cours|départ/.test($('spec-cin-etat').textContent)) $('spec-cin-etat').textContent = '';
+  }
+  function cinLancer() {
+    pointCin();
+    cinTimer = setInterval(() => { if (!port) cinArreter(); else pointCin(); }, num($('spec-dt').value) * 1000);
+    $('spec-cin-etat').textContent = 'Acquisition en cours…';
+  }
+  $('spec-auto').onclick = () => {
+    if (cinTimer || cinDecompte) { cinArreter(); return; }
+    if (!port) { alert("Connectez d'abord l'Arduino."); return; }
+    if (!blanc) { alert("Faire d'abord le blanc (cuve remplie du solvant)."); return; }
+    $('spec-auto').textContent = '■ Arrêter'; $('spec-auto').classList.remove('primaire');
+    let reste = Math.max(0, Math.round(num($('spec-delai').value) || 0));
+    if (!reste) { cinLancer(); return; }
+    $('spec-cin-etat').textContent = `Départ dans ${reste} s…`;
+    cinDecompte = setInterval(() => {
+      if (!port) { cinArreter(); return; }
+      if (--reste > 0) { $('spec-cin-etat').textContent = `Départ dans ${reste} s…`; return; }
+      clearInterval(cinDecompte); cinDecompte = null; cinLancer();
+    }, 1000);
+  };
+  $('spec-man').onclick = pointCin;
+  $('spec-raz-cin').onclick = () => { if (confirmerRaz(cin)) { cinArreter(); cin.length = 0; dessiner(); } };
+  const tabCin = () => [['t (s)', ...LAM.map(l => `A ${l} nm`)], cin.map(q => [q.t, ...q.A])];
+  $('spec-csv-cin').onclick = () => exporterCSV('cinetique_absorbance', ...tabCin());
+  $('spec-cp-cin').onclick = () => copier(...tabCin());
+  function modeleCin() {
+    const i = iLam(), m = $('spec-cmod').value, pts = cin.filter(q => isFinite(q.A[i]));
+    if (!m || pts.length < 3) return null;
+    if (m === 'lin') { const r = regression(pts.map(q => q.t), pts.map(q => q.A[i])); return r && { m, ...r, f: t => r.a * t + r.b }; }
+    const p2 = pts.filter(q => q.A[i] > 0.005); if (p2.length < 3) return null;
+    const r = regression(p2.map(q => q.t), p2.map(q => Math.log(q.A[i]))); if (!r) return null;
+    const k = -r.a, A0 = Math.exp(r.b);
+    return { m, k, A0, r2: r.r2, f: t => A0 * Math.exp(-k * t) };
+  }
+
+  // émission
+  $('spec-gain').onclick = () => envoyer('AUTO');
+  $('spec-smes').onclick = () => {
+    if (!live) { alert("Connectez d'abord le boîtier spectro."); return; }
+    const m = moyenneTrames(4000, 3); if (!m) return;
+    if (m.sat && !confirm('Le capteur sature : cliquer d\'abord sur « Régler le gain ». Capturer quand même ?')) return;
+    const mx = Math.max(...m.N); if (!(mx > 0)) { alert('Aucune lumière détectée.'); return; }
+    const nom = $('spec-snom').value.trim() || 'Source ' + (emis.length + 1);
+    emis.push({ nom, R: m.N.map(v => Math.max(0, v) / mx) }); $('spec-snom').value = ''; $('spec-snom').placeholder = 'Source ' + (emis.length + 1); dessiner();
+  };
+  $('spec-raz-emis').onclick = () => { if (confirmerRaz(emis)) { emis.length = 0; dessiner(); } };
+  $('spec-csv-emis').onclick = () => exporterCSV('spectre_source', ['λ (nm)', ...emis.map(s => s.nom)], LAM.map((l, i) => [l, ...emis.map(s => s.R[i])]));
+
+  /* ---- affichage ---- */
+  const pointsCouleur = A => A.map((a, j) => ({ couleur: COUL[j], pts: [[LAM[j], a]] }));
+  function dessiner() {
+    const res = $('spec-res'), m = mode(), i = iLam(), u = $('spec-u').value || 'u.a.';
+    res.hidden = true;
+    if (m === 'abs') {
+      remplirTableau('spec-thead', 'spec-tbody', ['Nom', `A à ${LAM[i]} nm`, 'T (%)'], mesures.map(q => [q.nom, fmt(q.A[i], 3), fmt(100 * 10 ** -q.A[i], 1)]), k => { mesures.splice(k, 1); dessiner(); });
+      tracer($('spec-graphe'), { xlabel: 'n° de mesure', ylabel: `A (${LAM[i]} nm)`, x0: true, y0: true, series: [{ couleur: COUL[i], pts: mesures.map((q, k) => [k + 1, q.A[i]]) }] });
+      const q = mesures[mesures.length - 1];
+      if (q) { res.innerHTML = `« ${q.nom} » : <b>A = ${fmt(q.A[i], 3)}</b> à ${LAM[i]} nm (transmittance T = ${fmt(100 * 10 ** -q.A[i], 1)} %).` + (q.A[i] > 1.5 ? ' A > 1,5 : diluer la solution.' : ''); res.hidden = false; }
+    } else if (m === 'spectre') {
+      remplirTableau('spec-thead', 'spec-tbody', ['Nom', 'λ<sub>max</sub> (nm)', 'A<sub>max</sub>', ...LAM.map(l => `A ${l}`)],
+        spectres.map(s => { const lm = lambdaMax(s.A); return [s.nom, lm ? fmt(lm.l, 0) : '—', lm ? fmt(lm.a, 3) : '—', ...s.A.map(a => fmt(a, 3))]; }),
+        k => { spectres.splice(k, 1); dessiner(); });
+      const s = spectres[spectres.length - 1];
+      tracer($('spec-graphe'), { xlabel: 'λ (nm)', ylabel: 'A', y0: true,
+        series: [...spectres.map((s, k) => ({ nom: s.nom, couleur: PAL[k % PAL.length], ligne: true, pts: LAM.map((l, j) => [l, s.A[j]]) })), ...(s ? pointsCouleur(s.A) : [])] });
+      const lm = s && lambdaMax(s.A);
+      if (lm) {
+        res.innerHTML = `« ${s.nom} » : absorbance maximale vers <b>λ<sub>max</sub> ≈ ${fmt(lm.l, 0)} nm</b> (A = ${fmt(lm.a, 3)})` +
+          (lm.bord ? ', au bord du domaine mesuré : le vrai maximum peut être en dehors' : '') + '.' + cercle(lm.l) +
+          `<span class="petit">${NC} canaux larges (≈ 20 à 50 nm) : λ<sub>max</sub> est estimé par interpolation, à ± 10 nm environ. ` +
+          (lm.a > 1.5 ? 'A > 1,5 : solution trop concentrée pour une mesure fiable, la diluer.' : '') + '</span>';
+        res.hidden = false;
+      }
+    } else if (m === 'etal') {
+      const md = modele();
+      remplirTableau('spec-thead', 'spec-tbody', ['utilisé', `c (${u})`, `A à ${LAM[i]} nm`],
+        etal.map((q, k) => [`<input type="checkbox" class="ex" data-k="${k}"${q.ex ? '' : ' checked'}>`, fmt(q.c, 4).replace(/,?0+$/, '') || '0', fmt(q.A[i], 3)]), k => { etal.splice(k, 1); dessiner(); });
+      $('spec-tbody').querySelectorAll('input.ex').forEach(c => c.onchange = () => { etal[+c.dataset.k].ex = !c.checked; dessiner(); });
+      const maxc = Math.max(...etal.filter(q => !q.ex).map(q => q.c));
+      remplirTableau('spec-xhead', 'spec-xbody', ['Cuve X', `A à ${LAM[i]} nm`, `c calculée (${u})`],
+        inconnus.map(x => { const c = md ? (x.A[i] - md.b) / md.a : NaN;
+          return [x.nom, fmt(x.A[i], 3), isFinite(c) ? `<b>${fmt(c, 3)}</b>` + (c > maxc * 1.05 ? ' ⚠ hors de la gamme étalon' : '') : '—']; }),
+        k => { inconnus.splice(k, 1); dessiner(); });
+      const xs = inconnus.filter(x => md && isFinite(x.A[i])).map(x => [(x.A[i] - md.b) / md.a, x.A[i]]);
+      tracer($('spec-graphe'), { xlabel: `c (${u})`, ylabel: `A (${LAM[i]} nm)`, x0: true, y0: true, droite: md ? { a: md.a, b: md.b } : null,
+        traits: xs.map(p => ({ couleur: '#c0392b', pts: [[0, p[1]], p, [p[0], 0]] })),
+        series: [{ nom: 'étalons', couleur: '#5e35b1', pts: etal.filter(q => !q.ex).map(q => [q.c, q.A[i]]) },
+                 { nom: 'exclus', couleur: '#b0b6c3', pts: etal.filter(q => q.ex).map(q => [q.c, q.A[i]]) },
+                 { nom: 'cuves X', couleur: '#c0392b', pts: xs }] });
+      if (md) {
+        res.innerHTML = (md.b === 0 ? `Modélisation linéaire : <b>A = ${fmt(md.a, 4)} × c</b>` : `Modélisation affine : <b>A = ${fmt(md.a, 4)} × c ${md.b < 0 ? '−' : '+'} ${fmt(Math.abs(md.b), 4)}</b>`) +
+          ` (c en ${u}) — R² = ${fmt(md.r2, 4)} à ${LAM[i]} nm, ${md.pts.length} points.<br>` +
+          (md.r2 > 0.99 ? 'Points bien alignés : la loi de Beer-Lambert est vérifiée dans cette gamme.' : 'Alignement médiocre : vérifier les solutions, les cuves (rinçage, traces de doigts), exclure un point aberrant, éviter A > 1,5.') +
+          (md.b === 0 ? '' : ' Une ordonnée à l\'origine non nulle signale souvent un blanc mal fait.');
+        res.hidden = false;
+      }
+    } else if (m === 'cin') {
+      const mn = $('spec-tu').value === 'min', tt = t => mn ? t / 60 : t, ul = mn ? 'min' : 's';
+      remplirTableau('spec-thead', 'spec-tbody', [`t (${ul})`, `A à ${LAM[i]} nm`], cin.map(q => [fmt(tt(q.t), mn ? 2 : 1), fmt(q.A[i], 3)]), k => { cin.splice(k, 1); dessiner(); });
+      const md = modeleCin(), tmax = cin.length ? cin[cin.length - 1].t : 0;
+      const ser = [{ nom: 'mesures', couleur: '#5e35b1', ligne: !md, pts: cin.map(q => [tt(q.t), q.A[i]]) }];
+      if (md) ser.push({ nom: 'modèle', couleur: '#c0392b', ligne: true, pts: Array.from({ length: 151 }, (_, k) => k * tmax / 150).map(t => [tt(t), md.f(t)]) });
+      tracer($('spec-graphe'), { xlabel: `t (${ul})`, ylabel: `A (${LAM[i]} nm)`, x0: true, series: ser });
+      if (md) {
+        res.innerHTML = md.m === 'lin'
+          ? `Modélisation : <b>A = ${fmt(md.a, 5)} × t ${md.b < 0 ? '−' : '+'} ${fmt(Math.abs(md.b), 4)}</b> (t en s), R² = ${fmt(md.r2, 4)}.`
+          : `Modélisation ordre 1 : <b>A = ${fmt(md.A0, 3)} × e<sup>−${fmt(md.k, 5)} t</sup></b> (t en s) — k = ${fmt(md.k, 5)} s⁻¹ = ${fmt(md.k * 60, 4)} min⁻¹, ` +
+            `temps de demi-réaction t<sub>1/2</sub> = ln 2 / k ≈ <b>${fmt(Math.LN2 / md.k, 0)} s</b> — R² (sur ln A) = ${fmt(md.r2, 4)}.<br>` +
+            '<span class="petit">Modèle valable si l\'espèce colorée est un réactif qui disparaît totalement (A tend vers 0) ; sinon préférer une étude par tableur.</span>';
+        res.hidden = false;
+      }
+    } else {
+      remplirTableau('spec-thead', 'spec-tbody', ['Source', 'Canal le plus intense', ...LAM.map(l => `${l}`)],
+        emis.map(s => { const k = s.R.indexOf(1); return [s.nom, k >= 0 ? LAM[k] + ' nm' : '—', ...s.R.map(v => fmt(v, 2))]; }), k => { emis.splice(k, 1); dessiner(); });
+      const s = emis[emis.length - 1];
+      tracer($('spec-graphe'), { xlabel: 'λ (nm)', ylabel: 'intensité relative', y0: true,
+        series: [...emis.map((s, k) => ({ nom: s.nom, couleur: PAL[k % PAL.length], ligne: true, pts: LAM.map((l, j) => [l, s.R[j]]) })), ...(s ? pointsCouleur(s.R) : [])] });
+    }
+  }
+  return { ligne, redessiner: () => { afficherDirect(); dessiner(); } };
+})();
+
 /* =================== COMPTE RENDU =================== */
 // Reprend ce qu'affiche la page source (tableau, graphique, résultats) : aucune donnée n'est recalculée.
 const cr = (() => {
@@ -1559,7 +1935,7 @@ const cr = (() => {
   return { redessiner, ligne() {} };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, cr };
+const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, spec, cr };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });

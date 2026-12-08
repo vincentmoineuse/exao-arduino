@@ -49,6 +49,12 @@ l'ouvrir avec l'IDE Arduino pour reprogrammer une carte.
 Seul temperature_3sondes demande des bibliotheques supplementaires
 (voir ci-dessus) ; les autres compilent tels quels.
 
+SPECTROPHOTOMETRE (EN DEVELOPPEMENT)
+spectro_as7341 : capteur Adafruit AS7341 (I2C) + LED blanche sur D3.
+  Bibliotheque : "Adafruit AS7341" (accepter "Adafruit BusIO").
+spectro_as7262 : variante capteur AS7262. Bibliotheque : "SparkFun AS726X".
+Non teste sur le materiel reel (capteur pas encore au labo).
+
 ECRAN LCD (OPTION)
 temperature_3sondes, pression et intensite_sonore peuvent aussi afficher
 la mesure sur un ecran Grove LCD RGB Backlight 16x2 (connecteur I2C du shield).
