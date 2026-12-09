@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=26">
 </head>
 <body>
 
@@ -454,6 +454,54 @@
 
 
 <!-- ================= LUXMÈTRE ================= -->
+<section id="vue-pho" class="vue" hidden>
+  <h1>Photomètre — loi de Malus</h1>
+  <p class="info">Capteur de lumière Grove (Light Sensor v1.2) sur le port <b>A0</b> du shield, sketch <b>photometre</b> (aucune bibliothèque). La mesure est <b>relative</b> : l'intensité I est donnée en unités CAN (0 à 1023), après soustraction du noir. Salle obscurcie, source fixe, capteur dans l'axe du banc d'optique.</p>
+  <div class="afficheurs">
+    <div class="afficheur" style="--c:#6a1b9a">
+      <div class="nom">Intensité lumineuse reçue I</div>
+      <div class="valeur"><span id="pho-i">—</span> <small>u. CAN</small></div>
+      <div class="detail" id="pho-detail"></div>
+    </div>
+  </div>
+  <div class="ligne">
+    <label>Type de relevé
+      <select id="pho-mode">
+        <option value="malus">Loi de Malus : I = f(θ) entre deux polariseurs</option>
+        <option value="dist">Intensité en fonction de la distance : I = f(d)</option>
+        <option value="tps">Suivi dans le temps : I(t)</option>
+      </select></label>
+    <button id="pho-noir">Mesurer le noir (source éteinte ou masquée)</button> <span id="pho-noir-info" class="petit">noir non mesuré (0)</span>
+  </div>
+  <fieldset id="pho-zmalus">
+    <legend>Loi de Malus</legend>
+    <label>Angle lu sur l'analyseur θ <input type="number" id="pho-a" step="any"> °</label>
+    <button id="pho-pt-malus" class="primaire">+ Enregistrer le point</button>
+    <label>Angle du maximum θ₀ <input type="number" id="pho-a0" step="any" placeholder="auto"> °</label>
+    <label>Graphique <select id="pho-g"><option value="theta">I = f(θ)</option><option value="cos2">I = f(cos²(θ − θ₀))</option></select></label>
+    <div class="petit">Montage : source → polariseur (fixe) → analyseur (que l'on tourne) → capteur. Tourner l'analyseur de 15° en 15° sur un demi-tour au moins (0 à 180°), sans bouger le reste. θ₀ est l'angle de l'analyseur où la lumière transmise est maximale : laissé vide, l'appli l'ajuste sur l'ensemble des points (moindres carrés). Modèle : I = I<sub>max</sub> × cos²(θ − θ₀).</div>
+  </fieldset>
+  <fieldset id="pho-zdist" hidden>
+    <legend>I = f(d)</legend>
+    <label>Distance source - capteur <input type="number" id="pho-d" step="any"> cm</label>
+    <button id="pho-pt-dist" class="primaire">+ Enregistrer le point</button>
+    <div class="petit">Lampe de petite taille (DEL, ampoule nue), distances grandes devant la taille de la source. Modèle : I = k / d².</div>
+  </fieldset>
+  <fieldset id="pho-ztps" hidden>
+    <legend>Suivi I(t)</legend>
+    <label>Un point toutes les <select id="pho-dt"><option value="0.5">0,5</option><option selected>1</option><option>5</option><option>10</option><option>30</option><option>60</option></select> s</label>
+    <button id="pho-auto" class="primaire">▶ Démarrer</button>
+    <button id="pho-man">+ Point manuel</button>
+  </fieldset>
+  <div class="ligne">
+    <button id="pho-raz" class="danger">Effacer tout</button>
+    <button id="pho-csv">Exporter CSV</button>
+  </div>
+  <div class="resultat" id="pho-res" hidden></div>
+  <canvas id="pho-graphe" class="graphe"></canvas>
+  <div class="tableau"><table><thead id="pho-thead"></thead><tbody id="pho-tbody"></tbody></table></div>
+</section>
+
 <section id="vue-lux" class="vue" hidden>
   <h1>Luxmètre</h1>
   <p class="info">Capteur de lumière VEML7700 sur le port I2C du shield, sketch <b>luxmetre</b> (bibliothèque « Adafruit VEML7700 »). Il mesure l'éclairement de quelques lux à environ 120 000 lux (plein soleil), avec une sensibilité proche de celle de l'œil. Orienter la fenêtre du capteur vers la source et éviter de lui faire de l'ombre.</p>
@@ -664,7 +712,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="serial-polyfill.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

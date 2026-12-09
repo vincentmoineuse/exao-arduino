@@ -12,6 +12,7 @@
                             ou AS7262 "SP;gain;sat;V450;B500;G550;Y570;O600;R650",
                             "SPI;gain;t_ms;led;mli;capteur", "SPE;erreur" (commandes AUTO, G<n>, P<mli>, L0, L1, INFO)
    Luxmètre             : "LX;lux;tension_A0_mV" (VEML7700 en I2C), "LXE;erreur"
+   Photomètre           : "L;valeur_CAN;tension_mV" (Grove Light Sensor v1.2 sur A0, moyenne de 64 lectures)
    Voltmètre-ampèremètre v2 : "M;...;sat;P;phi" (puissance active en W, déphasage en degrés ou NA)
    Commandes envoyées au voltmètre-ampèremètre : ZU, ZI, GU<gain>, GI<gain>, RAZ
    Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse */
@@ -30,8 +31,8 @@ const moyenne = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
 
 /* =================== navigation =================== */
 // chaque onglet -> boîtier qui l'alimente (le boîtier ultrasons sert à deux onglets)
-const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph', spec: 'spec', lux: 'lux' };
-const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre', spec: 'Spectrophotomètre', lux: 'Luxmètre' };
+const GROUPE = { temp: 'temp', pres: 'pres', son: 'son', va: 'va', vit: 'ultra', mvt: 'ultra', tach: 'tach', ph: 'ph', spec: 'spec', lux: 'lux', pho: 'pho' };
+const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité sonore', va: 'Voltmètre-ampèremètre', ultra: 'Ultrasons (vitesse du son, mouvement)', tach: 'Tachymètre', ph: 'pH-mètre', spec: 'Spectrophotomètre', lux: 'Luxmètre', pho: 'Photomètre' };
 // pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
 const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
@@ -45,6 +46,8 @@ const PAGES = {
   son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son',
           etat: 'test', note: "le sketch intensite_sonore du 01/12 (moyenne de l'enveloppe, mesure du silence) n'a pas encore été essayé avec le boîtier." },
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
+  pho:  { ico: '🔆', nom: 'Photomètre', c: '#6a1b9a', dom: 'Signaux', txt: 'Loi de Malus I = f(θ), loi en 1/d², suivi I(t)', cap: 'capteur de lumière Grove',
+          etat: 'dev', note: "le boîtier photomètre n'est pas encore monté ; le sketch photometre et cette page n'ont été vérifiés qu'en simulation." },
   lux:  { ico: '💡', nom: 'Luxmètre', c: '#f9a825', dom: 'Signaux', txt: 'Éclairement, E = f(d), f(θ), photocapteurs', cap: 'capteur VEML7700',
           etat: 'dev', note: "le capteur VEML7700 n'est pas encore au labo ; le sketch luxmetre, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
@@ -183,6 +186,7 @@ function identifier(p) {
   if ((p[0] === 'H' && p.length >= 4) || (p[0] === 'CALH' && p.length >= 7)) return 'ph';
   if ((p[0] === 'SP' && p.length >= 9) || p[0] === 'SPI' || p[0] === 'SPE') return 'spec';
   if ((p[0] === 'LX' && p.length >= 3) || p[0] === 'LXE') return 'lux';
+  if (p[0] === 'L' && p.length >= 3) return 'pho';
   return null;
 }
 
@@ -1525,6 +1529,135 @@ const ph = (() => {
   return { ligne, redessiner: dessiner };
 })();
 
+/* =================== PHOTOMÈTRE (loi de Malus) =================== */
+const pho = (() => {
+  const hist = [], pts = { malus: [], dist: [], tps: [] };
+  let noir = num(store.get('pho.noir', 0)) || 0, can = null;
+  const mode = () => $('pho-mode').value;
+  const zones = ['malus', 'dist', 'tps'];
+  $('pho-mode').onchange = () => { zones.forEach(z => $('pho-z' + z).hidden = z !== mode()); dessiner(); };
+  $('pho-g').onchange = dessiner; $('pho-a0').oninput = dessiner;
+  const infoNoir = () => $('pho-noir-info').textContent = `noir = ${fmt(noir, 1)} u. CAN`;
+  if (noir) infoNoir();
+  const moyCan = () => { const r = recent(hist, 700); return r.length ? moyenne(r.map(h => h.c)) : null; };
+  const fmtI = v => v == null ? '—' : fmt(v, 1);
+  const rad = d => d * Math.PI / 180;
+
+  function ligne(p) {
+    const c = num(p[1]), mv = num(p[2]); if (!isFinite(c)) return;
+    hist.push({ date: Date.now(), c }); if (hist.length > 20) hist.shift();
+    can = c;
+    const m = moyCan();
+    $('pho-i').textContent = fmtI(m - noir);
+    $('pho-detail').innerHTML = `valeur brute ${fmt(m, 1)} / 1023 — U = ${isFinite(mv) ? fmt(mv / 1000, 3) : '—'} V` +
+      (c >= 1000 ? ' — <span class="alerte">capteur saturé : éloigner la source ou réduire son intensité</span>' :
+       c - noir < 20 && noir ? ' — <span class="alerte">signal faible : mesure peu précise</span>' : '');
+  }
+  const lire = () => {
+    const m = moyCan(); if (m == null) { alert('Aucune mesure reçue : connectez le boîtier photomètre.'); return null; }
+    if (m >= 1000) alert('Attention : le capteur est saturé (valeur proche de 1023). Ce point sera faux : éloignez la source.');
+    return m - noir;
+  };
+  $('pho-noir').onclick = () => {
+    const m = moyCan(); if (m == null) { alert('Aucune mesure reçue.'); return; }
+    noir = m; store.set('pho.noir', noir); infoNoir(); dessiner();
+  };
+  $('pho-pt-malus').onclick = () => {
+    const a = num($('pho-a').value);
+    if (!isFinite(a)) { alert("Saisissez l'angle lu sur l'analyseur (°)."); $('pho-a').focus(); return; }
+    const i = lire(); if (i == null) return;
+    pts.malus.push({ a, i }); $('pho-a').value = ''; $('pho-a').focus(); dessiner();
+  };
+  $('pho-pt-dist').onclick = () => {
+    const d = num($('pho-d').value);
+    if (!(d > 0)) { alert('Saisissez la distance (cm).'); $('pho-d').focus(); return; }
+    const i = lire(); if (i == null) return;
+    pts.dist.push({ d, i }); $('pho-d').value = ''; $('pho-d').focus(); dessiner();
+  };
+  function pointTps() { const i = lire(); if (i == null) return; pts.tps.push({ t: tempsDepuis(pts.tps), i }); dessiner(); }
+  const auto = automate('pho-auto', 'pho-dt', pointTps);
+  $('pho-man').onclick = pointTps;
+  $('pho-raz').onclick = () => { const l = pts[mode()]; if (confirmerRaz(l)) { if (mode() === 'tps') auto.arreter(); l.length = 0; dessiner(); } };
+
+  // θ₀ ajusté par moindres carrés : I = c0 + c1·cos 2θ + c2·sin 2θ  (équivalent à I = A·cos²(θ − θ₀) + B)
+  function ajusteTheta0(l) {
+    const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], V = [0, 0, 0];
+    l.forEach(q => { const f = [1, Math.cos(2 * rad(q.a)), Math.sin(2 * rad(q.a))];
+      for (let i = 0; i < 3; i++) { V[i] += f[i] * q.i; for (let j = 0; j < 3; j++) M[i][j] += f[i] * f[j]; } });
+    for (let i = 0; i < 3; i++) {                      // élimination de Gauss avec pivot partiel
+      let p = i; for (let k = i + 1; k < 3; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
+      [M[i], M[p]] = [M[p], M[i]]; [V[i], V[p]] = [V[p], V[i]];
+      if (Math.abs(M[i][i]) < 1e-9) return null;
+      for (let k = i + 1; k < 3; k++) { const f = M[k][i] / M[i][i]; for (let j = i; j < 3; j++) M[k][j] -= f * M[i][j]; V[k] -= f * V[i]; }
+    }
+    const c = [0, 0, 0];
+    for (let i = 2; i >= 0; i--) { let t = V[i]; for (let j = i + 1; j < 3; j++) t -= M[i][j] * c[j]; c[i] = t / M[i][i]; }
+    let t0 = Math.atan2(c[2], c[1]) / 2 * 180 / Math.PI;
+    const ref = l.reduce((b, q) => q.i > b.i ? q : b).a;       // ramener θ₀ près de l'angle du point le plus intense
+    while (t0 - ref > 90) t0 -= 180; while (ref - t0 > 90) t0 += 180;
+    return t0;
+  }
+  function theta0() {
+    const v = num($('pho-a0').value);
+    if (isFinite(v)) return { v, auto: false };
+    const l = pts.malus; if (!l.length) return { v: 0, auto: true };
+    const t = l.length >= 3 ? ajusteTheta0(l) : null;
+    return { v: t ?? l.reduce((b, q) => q.i > b.i ? q : b).a, auto: true };
+  }
+  function tableau() {
+    const m = mode(), l = pts[m];
+    if (m === 'malus') { const t0 = theta0().v; return [['θ (°)', 'θ − θ₀ (°)', 'cos²(θ − θ₀)', 'I (u. CAN)'], l.map(q => [q.a, q.a - t0, Math.cos(rad(q.a - t0)) ** 2, q.i])]; }
+    if (m === 'dist') return [['d (cm)', 'I (u. CAN)', '1/d² (m⁻²)', 'I·d² (u.·m²)'], l.map(q => [q.d, q.i, 1 / (q.d / 100) ** 2, q.i * (q.d / 100) ** 2])];
+    return [['t (s)', 'I (u. CAN)'], l.map(q => [q.t, q.i])];
+  }
+  $('pho-csv').onclick = () => { const [h, l] = tableau(); exporterCSV('photometre_' + mode(), h, l); };
+  const r2 = r => r.r2.toFixed(4).replace('.', ',');
+  const sgn = b => (b < 0 ? '− ' : '+ ') + fmt(Math.abs(b), 1);
+
+  function dessiner() {
+    const m = mode(), l = pts[m], res = $('pho-res'), cv = $('pho-graphe'), sup = k => { l.splice(k, 1); dessiner(); };
+    res.hidden = true;
+    if (m === 'malus') {
+      const t = theta0(), t0 = t.v;
+      const C = l.map(q => Math.cos(rad(q.a - t0)) ** 2);
+      remplirTableau('pho-thead', 'pho-tbody', ['θ (°)', 'θ − θ₀ (°)', 'cos²(θ − θ₀)', 'I (u. CAN)'],
+        l.map((q, k) => [fmt(q.a, 0), fmt(q.a - t0, 1), fmt(C[k], 3), fmtI(q.i)]), sup);
+      const r = l.length >= 3 ? regression(C, l.map(q => q.i)) : null;
+      if ($('pho-g').value === 'cos2') {
+        tracer(cv, { xlabel: 'cos²(θ − θ₀)', ylabel: 'I (u. CAN)', x0: true, y0: true, droite: r, series: [{ couleur: '#6a1b9a', pts: l.map((q, k) => [C[k], q.i]) }] });
+      } else {
+        const lo = Math.min(...l.map(q => q.a), t0 - 90), hi = Math.max(...l.map(q => q.a), t0 + 90), mod = [];
+        if (r) for (let k = 0; k <= 180; k++) { const a = lo + (hi - lo) * k / 180; mod.push([a, r.a * Math.cos(rad(a - t0)) ** 2 + r.b]); }
+        tracer(cv, { xlabel: 'θ (°)', ylabel: 'I (u. CAN)', y0: true, traits: r ? [{ couleur: '#b3261e', pts: mod }] : null,
+          series: [{ couleur: '#6a1b9a', pts: l.map(q => [q.a, q.i]) }] });
+      }
+      if (r) {
+        const imax = Math.max(...l.map(q => q.i)), imin = Math.min(...l.map(q => q.i));
+        res.innerHTML = `θ₀ = ${fmt(t0, 1)}° ${t.auto ? '(ajusté sur les points)' : '(saisi)'} — modèle : I = ${fmt(r.a, 1)} × cos²(θ − θ₀) ${sgn(r.b)} (R² = ${r2(r)}).<br>` +
+          `I<sub>max</sub> mesurée = ${fmtI(imax)}, I<sub>min</sub> mesurée = ${fmtI(imin)} (extinction à θ₀ ± 90° ; I<sub>min</sub>/I<sub>max</sub> = ${fmt(imax > 0 ? imin / imax * 100 : NaN, 1)} %). ` +
+          `Les points alignés sur la droite I = f(cos²) valident la loi de Malus ; une ordonnée à l'origine non nulle traduit la lumière parasite ou des polariseurs imparfaits.` +
+          (r.r2 < 0.98 ? ' <span class="alerte">Accord médiocre : vérifier le noir, la lumière parasite, la saturation, ou la réponse non linéaire du capteur Grove aux fortes intensités.</span>' : '');
+        res.hidden = false;
+      }
+    } else if (m === 'dist') {
+      const X = l.map(q => 1 / (q.d / 100) ** 2);
+      remplirTableau('pho-thead', 'pho-tbody', ['d (cm)', 'I (u. CAN)', '1/d² (m⁻²)', 'I·d² (u.·m²)'], l.map((q, k) => [fmt(q.d, 1), fmtI(q.i), fmt(X[k], 1), fmt(q.i * (q.d / 100) ** 2, 2)]), sup);
+      const r = l.length >= 3 ? regression(X, l.map(q => q.i)) : null;
+      tracer(cv, { xlabel: '1/d² (m⁻²)', ylabel: 'I (u. CAN)', x0: true, y0: true, droite: r, series: [{ couleur: '#6a1b9a', pts: l.map((q, k) => [X[k], q.i]) }] });
+      if (r) {
+        const rl = regression(l.map(q => Math.log10(q.d)), l.map(q => Math.log10(Math.max(q.i, 0.1))));
+        res.innerHTML = `I = ${fmt(r.a, 2)} × 1/d² ${sgn(r.b)} (R² = ${r2(r)}). En échelles logarithmiques : I ∝ d<sup>${fmt(rl.a, 2)}</sup> (théorie : exposant −2).` +
+          (Math.abs(rl.a + 2) > 0.3 ? ' <span class="alerte">Écart à −2 : source trop étendue, lumière parasite, ou réponse non linéaire du capteur.</span>' : '');
+        res.hidden = false;
+      }
+    } else {
+      remplirTableau('pho-thead', 'pho-tbody', ['t (s)', 'I (u. CAN)'], l.map(q => [fmt(q.t, 1), fmtI(q.i)]), sup);
+      tracer(cv, { xlabel: 't (s)', ylabel: 'I (u. CAN)', y0: true, series: [{ couleur: '#6a1b9a', ligne: true, pts: l.map(q => [q.t, q.i]) }] });
+    }
+  }
+  return { ligne, redessiner: dessiner };
+})();
+
 /* =================== LUXMÈTRE =================== */
 const lux = (() => {
   const hist = [], pts = { postes: [], dist: [], angle: [], trans: [], capt: [], tps: [] };
@@ -2063,7 +2196,7 @@ const cr = (() => {
   return { redessiner, ligne() {} };
 })();
 
-const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, spec, lux, cr };
+const modules = { temp, pres, son, va, vit, mvt, tach, vid, ph, spec, lux, pho, cr };
 const depart = location.hash.slice(1);
 if (modules[depart]) montrer(depart);
 window.addEventListener('resize', () => { if (modules[vue]) modules[vue].redessiner(); });

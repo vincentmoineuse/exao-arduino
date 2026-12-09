@@ -34,3 +34,5 @@ Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse, techni
 **Spectrophotomètre (en développement)** : `spectro_as7341` (bibliothèque « Adafruit AS7341 ») ou `spectro_as7262` (bibliothèque « SparkFun AS726X »). Lignes `SP;gain;sat;…`, `SPI;…`, `SPE;…` ; commandes `AUTO`, `G<n>`, `P<mli>`, `L0`, `L1`, `INFO`.
 
 **Luxmètre (en développement)** : `luxmetre` (bibliothèque « Adafruit VEML7700 », accepter « Adafruit BusIO »). Capteur VEML7700 sur un port I2C du shield par un câble Grove ↔ STEMMA QT ; photocapteur externe optionnel en pont diviseur sur A0. Lignes `LX;lux;mV` toutes les 250 ms, `LXE;message` si le capteur n'est pas détecté.
+
+**Photomètre — loi de Malus (en développement)** : `photometre` (aucune bibliothèque). Grove Light Sensor v1.2 sur A0, mesure relative (0 à 1023) moyennée sur 64 lectures. Lignes `L;valeur_CAN;mV` environ 5 fois par seconde. Page : loi de Malus (θ₀ ajusté par moindres carrés), loi en 1/d², suivi I(t).

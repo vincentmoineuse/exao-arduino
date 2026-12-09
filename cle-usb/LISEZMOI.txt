@@ -56,6 +56,8 @@ spectro_as7262 : variante capteur AS7262. Bibliotheque : "SparkFun AS726X".
 luxmetre (en developpement) : capteur Adafruit VEML7700 (I2C, cable Grove <-> STEMMA QT).
   Bibliotheque : "Adafruit VEML7700" (accepter "Adafruit BusIO").
   Option : photoresistance + resistance 10 kohm en pont diviseur sur A0.
+photometre (en developpement) : Grove Light Sensor v1.2 sur A0 (loi de Malus, 1/d2).
+  Aucune bibliotheque a installer.
 Non teste sur le materiel reel (capteur pas encore au labo).
 
 ECRAN LCD (OPTION)
