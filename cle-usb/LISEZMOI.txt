@@ -67,3 +67,12 @@ la mesure sur un ecran Grove LCD RGB Backlight 16x2 (connecteur I2C du shield).
    "Grove - LCD RGB Backlight" (Seeed Studio).
 2. Dans le sketch, remplacer  #define AVEC_LCD 0  par  #define AVEC_LCD 1
    puis televerser. Sans ecran, laisser 0 (pas de bibliotheque a installer).
+
+LICENCE
+(c) 2026 Vincent Moineuse, laboratoire de physique-chimie du lycee du Hainaut.
+- Code (appli, sketchs, lanceur) : GNU GPL v3 ou version ulterieure (fichier LICENSE).
+- Notice, fiches, plans et fichiers STL : Creative Commons BY-NC-SA 4.0
+  (fichier LICENSE-CC-BY-NC-SA-4.0.txt) : citer l'auteur, pas de vente,
+  partage dans les memes conditions. Usage libre en etablissement scolaire.
+- Spectrophotometre d'apres le Mini spectro du lycee Valin (La Rochelle).
+- Detail : LICENCE.md. Fourni sans garantie ; tres basse tension uniquement.

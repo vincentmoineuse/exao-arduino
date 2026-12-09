@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : suivi de 1, 2 ou 3 températures en parallèle
   Laboratoire de sciences du lycée du Hainaut - Développé et créé par Vincent Moineuse TRF

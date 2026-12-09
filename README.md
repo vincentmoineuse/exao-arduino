@@ -36,3 +36,11 @@ Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse, techni
 **Luxmètre (en développement)** : `luxmetre` (bibliothèque « Adafruit VEML7700 », accepter « Adafruit BusIO »). Capteur VEML7700 sur un port I2C du shield par un câble Grove ↔ STEMMA QT ; photocapteur externe optionnel en pont diviseur sur A0. Lignes `LX;lux;mV` toutes les 250 ms, `LXE;message` si le capteur n'est pas détecté.
 
 **Photomètre — loi de Malus (en développement)** : `photometre` (aucune bibliothèque). Grove Light Sensor v1.2 sur A0, mesure relative (0 à 1023) moyennée sur 64 lectures. Lignes `L;valeur_CAN;mV` environ 5 fois par seconde. Page : loi de Malus (θ₀ ajusté par moindres carrés), loi en 1/d², suivi I(t).
+
+## Licence
+
+© 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut.
+
+- **Code** (application web, sketchs Arduino, lanceur, scripts des boîtiers) : **GNU GPL v3 ou version ultérieure**, texte dans [`LICENSE`](LICENSE).
+- **Documents et modèles 3D** (notice, fiches, plans, schémas, STL) : **Creative Commons BY-NC-SA 4.0**, texte dans [`LICENSE-CC-BY-NC-SA-4.0.txt`](LICENSE-CC-BY-NC-SA-4.0.txt).
+- Spectrophotomètre écrit d'après le « Mini spectro » de Stéphane Laurent et Sylvie Bernard-Villain (lycée Valin, La Rochelle). Détail, bibliothèques tierces et absence de garantie : [`LICENCE.md`](LICENCE.md).

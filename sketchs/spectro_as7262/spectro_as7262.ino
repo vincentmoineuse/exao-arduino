@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : mini-spectrophotomètre — variante capteur AS7262, 6 longueurs d'onde (450, 500, 550, 570, 600, 650 nm)
   EN COURS DE DÉVELOPPEMENT (vérifié seulement en simulation)

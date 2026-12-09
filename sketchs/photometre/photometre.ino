@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /* photometre.ino — boîtier Photomètre de l'appli EXAO (loi de Malus, loi en 1/d², suivi I(t))
    Laboratoire de physique-chimie du lycée du Hainaut — développé par Vincent Moineuse, TRF
 

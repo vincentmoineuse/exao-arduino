@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : intensité sonore (Grove Loudness Sensor, Seeed 101020063)
   Matériel : Arduino Uno + Grove Base Shield

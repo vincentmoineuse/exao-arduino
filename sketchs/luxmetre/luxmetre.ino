@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : luxmètre (éclairement en lux) + entrée pour un photocapteur à étudier
   EN COURS DE DÉVELOPPEMENT (vérifié seulement en simulation, capteur pas encore au labo)

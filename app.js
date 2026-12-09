@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /* EXAO Arduino — appli unique pour les boîtiers du labo (Arduino Uno + shield Grove, 115 200 bauds)
    Lignes reçues de l'Arduino (une par mesure) :
      Température 3 sondes : "T;T1;T2;T3"              (°C, "NA" si sonde absente)
@@ -266,25 +267,135 @@ function graduations(min, max, n) {
   return { t, min: d, max: f, pas };
 }
 
-/* Tracé : series = [{nom, couleur, pts:[[x,y]...], ligne:true}], droite = {a,b} (optionnelle) */
-function tracer(canvas, { series, xlabel, ylabel, droite, x0, y0, traits }) {
+/* Tracé : series = [{nom, couleur, pts:[[x,y]...], ligne:true}], droite = {a,b} (optionnelle)
+   Outils interactifs (v27), ajoutés automatiquement au-dessus de chaque canvas « graphe » :
+   zoom par rectangle, vue entière, curseur (coordonnées du point le plus proche), tangente en un point
+   (régression locale), superposition d'essais (on garde le tracé courant pour le comparer aux suivants). */
+const GRAPHES = new WeakMap();
+const lab = v => String(+(+v).toPrecision(6)).replace('.', ',');
+function etatGraphe(canvas) {
+  let e = GRAPHES.get(canvas);
+  if (e) return e;
+  e = { zoom: null, outil: null, essais: [], tangente: null, curseur: null, sel: null, opts: null, ech: null };
+  GRAPHES.set(canvas, e);
+  if (canvas.classList.contains('graphe') && canvas.parentNode) {
+    const barre = document.createElement('div');
+    barre.className = 'outils-graphe';
+    barre.innerHTML = `<button data-o="zoom" title="Tracer un rectangle sur le graphique pour l'agrandir">Zoom</button>
+      <button data-o="vue" title="Revenir au graphique entier (ou double-clic sur le graphique)">Vue entière</button>
+      <button data-o="curseur" title="Lire les coordonnées du point le plus proche du pointeur">Curseur</button>
+      <button data-o="tangente" title="Cliquer près d'un point pour tracer la tangente et lire sa pente">Tangente</button>
+      <button data-o="garder" title="Garder le tracé actuel en pointillés pour le comparer aux essais suivants">Garder l'essai</button>
+      <button data-o="effacer" title="Effacer les essais gardés">Effacer les essais</button>
+      <span class="info-graphe" aria-live="polite"></span>`;
+    canvas.parentNode.insertBefore(barre, canvas);
+    e.barre = barre; e.info = barre.querySelector('.info-graphe');
+    barre.onclick = ev => {
+      const o = ev.target.dataset && ev.target.dataset.o; if (!o) return;
+      if (o === 'vue') { e.zoom = null; }
+      else if (o === 'garder') {
+        if (!e.opts) return;
+        const pts = e.opts.series.reduce((n, s) => n + s.pts.length, 0);
+        if (!pts) { alert("Aucun point à garder pour l'instant."); return; }
+        e.essais.push({ nom: 'Essai ' + (e.essais.length + 1),
+          series: e.opts.series.map(s => ({ couleur: s.couleur, nom: s.nom, ligne: s.ligne, pts: s.pts.map(q => [q[0], q[1]]) })) });
+        e.info.textContent = `Essai ${e.essais.length} gardé : il reste affiché en pointillés.`;
+      }
+      else if (o === 'effacer') { e.essais = []; e.info.textContent = ''; }
+      else { e.outil = e.outil === o ? null : o; e.tangente = null; e.curseur = null; e.sel = null;
+             e.info.textContent = e.outil === 'zoom' ? 'Faites glisser pour encadrer la zone à agrandir.'
+               : e.outil === 'curseur' ? 'Déplacez le pointeur sur le graphique.'
+               : e.outil === 'tangente' ? 'Cliquez près d\'un point de la courbe.' : ''; }
+      barre.querySelectorAll('button[data-o]').forEach(b => b.classList.toggle('actif', b.dataset.o === e.outil));
+      canvas.style.touchAction = e.outil ? 'none' : '';
+      canvas.style.cursor = e.outil ? 'crosshair' : '';
+      redessinerGraphe(canvas);
+    };
+    const pos = ev => { const r = canvas.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+    canvas.addEventListener('pointerdown', ev => {
+      if (!e.ech) return;
+      const [px, py] = pos(ev);
+      if (e.outil === 'zoom') { e.sel = { x1: px, y1: py, x2: px, y2: py }; canvas.setPointerCapture(ev.pointerId); }
+      else if (e.outil === 'tangente') { tangenteEn(canvas, e, px, py); redessinerGraphe(canvas); }
+      else if (e.outil === 'curseur') { e.curseur = [px, py]; redessinerGraphe(canvas); }
+    });
+    canvas.addEventListener('pointermove', ev => {
+      if (!e.ech) return;
+      const [px, py] = pos(ev);
+      if (e.outil === 'zoom' && e.sel) { e.sel.x2 = px; e.sel.y2 = py; redessinerGraphe(canvas); }
+      else if (e.outil === 'curseur') { e.curseur = [px, py]; redessinerGraphe(canvas); }
+    });
+    canvas.addEventListener('pointerup', () => {
+      if (e.outil !== 'zoom' || !e.sel || !e.ech) return;
+      const { x1, y1, x2, y2 } = e.sel, k = e.ech; e.sel = null;
+      if (Math.abs(x2 - x1) > 8 && Math.abs(y2 - y1) > 8) {
+        const xa = k.ix(Math.min(x1, x2)), xb = k.ix(Math.max(x1, x2)), ya = k.iy(Math.max(y1, y2)), yb = k.iy(Math.min(y1, y2));
+        e.zoom = { xmin: xa, xmax: xb, ymin: ya, ymax: yb };
+        e.info.textContent = 'Zoom actif : « Vue entière » ou double-clic pour revenir.';
+      }
+      redessinerGraphe(canvas);
+    });
+    canvas.addEventListener('pointerleave', () => { if (e.outil === 'curseur') { e.curseur = null; redessinerGraphe(canvas); } });
+    canvas.addEventListener('dblclick', () => { e.zoom = null; redessinerGraphe(canvas); });
+  }
+  return e;
+}
+function redessinerGraphe(canvas) { const e = GRAPHES.get(canvas); if (e && e.opts) tracer(canvas, e.opts); }
+function pointsVisibles(e) {      // toutes les séries (courantes et essais) avec leur nom, pour curseur et tangente
+  const l = e.opts.series.map(s => ({ s, nom: s.nom || '' }));
+  e.essais.forEach(es => es.series.forEach(s => l.push({ s, nom: es.nom + (s.nom ? ' – ' + s.nom : '') })));
+  return l;
+}
+function plusProche(e, px, py) {
+  const k = e.ech; let best = null;
+  pointsVisibles(e).forEach(({ s, nom }) => s.pts.forEach((p, i) => {
+    if (!isFinite(p[0]) || !isFinite(p[1])) return;
+    const d = Math.hypot(k.X(p[0]) - px, k.Y(p[1]) - py);
+    if (!best || d < best.d) best = { d, p, i, s, nom };
+  }));
+  return best;
+}
+function tangenteEn(canvas, e, px, py) {
+  const b = plusProche(e, px, py);
+  if (!b || b.d > 40) { e.tangente = null; e.info.textContent = 'Cliquez plus près d\'un point de la courbe.'; return; }
+  const pts = b.s.pts.filter(p => isFinite(p[0]) && isFinite(p[1])).slice().sort((u, v) => u[0] - v[0]);
+  const i = pts.findIndex(p => p[0] === b.p[0] && p[1] === b.p[1]);
+  const m = Math.max(2, Math.min(6, Math.round(pts.length / 20)));      // demi-fenêtre : 2 à 6 points de chaque côté
+  const f = pts.slice(Math.max(0, i - m), i + m + 1);
+  const r = regression(f.map(p => p[0]), f.map(p => p[1]));
+  if (!r) { e.tangente = null; e.info.textContent = 'Pas assez de points autour de ce point.'; return; }
+  e.tangente = { x: b.p[0], y: b.p[1], a: r.a, couleur: b.s.couleur };
+  const o = e.opts;
+  e.info.textContent = `Tangente en (${lab(b.p[0])} ; ${lab(b.p[1])}) : pente = ${lab(r.a.toPrecision(4))} (${o.ylabel} par ${o.xlabel}), sur ${f.length} points.`;
+}
+
+function tracer(canvas, opts) {
+  const { series, xlabel, ylabel, droite, x0, y0, traits } = opts;
+  const e = etatGraphe(canvas); e.opts = opts;
   const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
   if (!W || !H) return;
   canvas.width = W * dpr; canvas.height = H * dpr;
   const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const tous = series.flatMap(s => s.pts).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  const essais = e.essais.flatMap(es => es.series);
+  const tous = series.concat(essais).flatMap(s => s.pts).filter(p => isFinite(p[0]) && isFinite(p[1]));
   g.font = '13px system-ui,sans-serif'; g.fillStyle = '#5b6475';
-  if (!tous.length) { g.textAlign = 'center'; g.fillText('Le graphique apparaîtra avec les premiers points', W / 2, H / 2); return; }
-  let xs = tous.map(p => p[0]), ys = tous.map(p => p[1]);
-  let xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
-  if (x0) xmin = Math.min(0, xmin);
-  if (y0) ymin = Math.min(0, ymin);
+  if (!tous.length) { e.ech = null; g.textAlign = 'center'; g.fillText('Le graphique apparaîtra avec les premiers points', W / 2, H / 2); return; }
+  let xmin, xmax, ymin, ymax;
+  if (e.zoom) ({ xmin, xmax, ymin, ymax } = e.zoom);
+  else {
+    let xs = tous.map(p => p[0]), ys = tous.map(p => p[1]);
+    xmin = Math.min(...xs); xmax = Math.max(...xs); ymin = Math.min(...ys); ymax = Math.max(...ys);
+    if (x0) xmin = Math.min(0, xmin);
+    if (y0) ymin = Math.min(0, ymin);
+  }
   if (xmax - xmin < 1e-9) { xmin -= 1; xmax += 1; }
-  if (ymax - ymin < 1e-9) { const e = Math.abs(ymax) * 0.05 || 1; ymin -= e; ymax += e; }
+  if (ymax - ymin < 1e-9) { const d = Math.abs(ymax) * 0.05 || 1; ymin -= d; ymax += d; }
   const gx = graduations(xmin, xmax, Math.max(3, Math.floor(W / 90))), gy = graduations(ymin, ymax, Math.max(3, Math.floor(H / 55)));
+  if (e.zoom) { gx.min = xmin; gx.max = xmax; gy.min = ymin; gy.max = ymax;
+                gx.t = gx.t.filter(v => v >= xmin && v <= xmax); gy.t = gy.t.filter(v => v >= ymin && v <= ymax); }
   const L = 62, R = 14, T = 26, B = 44, w = W - L - R, h = H - T - B;
   const X = x => L + (x - gx.min) / (gx.max - gx.min) * w, Y = y => T + h - (y - gy.min) / (gy.max - gy.min) * h;
-  const lab = v => String(+v.toPrecision(6)).replace('.', ',');
+  e.ech = { X, Y, ix: px => gx.min + (px - L) / w * (gx.max - gx.min), iy: py => gy.min + (T + h - py) / h * (gy.max - gy.min), L, T, w, h };
   g.strokeStyle = '#e6eaf1'; g.lineWidth = 1; g.textAlign = 'right'; g.textBaseline = 'middle';
   gy.t.forEach(v => { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + w, Y(v)); g.stroke(); g.fillText(lab(v), L - 6, Y(v)); });
   g.textAlign = 'center'; g.textBaseline = 'top';
@@ -292,27 +403,65 @@ function tracer(canvas, { series, xlabel, ylabel, droite, x0, y0, traits }) {
   g.strokeStyle = '#8a92a3'; g.strokeRect(L, T, w, h);
   g.fillStyle = '#1d2330'; g.fillText(xlabel, L + w / 2, H - 18);
   g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(ylabel, 6, 16);
+  g.save(); g.beginPath(); g.rect(L, T, w, h); g.clip();
   if (droite) {
-    g.save(); g.beginPath(); g.rect(L, T, w, h); g.clip();
     g.strokeStyle = '#b3261e'; g.setLineDash([6, 4]); g.lineWidth = 1.5; g.beginPath();
-    g.moveTo(X(gx.min), Y(droite.a * gx.min + droite.b)); g.lineTo(X(gx.max), Y(droite.a * gx.max + droite.b)); g.stroke(); g.restore();
+    g.moveTo(X(gx.min), Y(droite.a * gx.min + droite.b)); g.lineTo(X(gx.max), Y(droite.a * gx.max + droite.b)); g.stroke();
   }
   if (traits) {                                   // traits pointillés facultatifs : [{couleur, pts:[[x,y]...]}]
-    g.save(); g.beginPath(); g.rect(L, T, w, h); g.clip(); g.setLineDash([4, 4]); g.lineWidth = 1.2;
+    g.setLineDash([4, 4]); g.lineWidth = 1.2;
     traits.forEach(t => { g.strokeStyle = t.couleur; g.beginPath(); t.pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); });
-    g.restore();
   }
-  let lx = L + 8;
+  // essais gardés : pointillés et couleurs atténuées
+  g.globalAlpha = 0.5;
+  essais.forEach(s => {
+    const pts = s.pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
+    g.strokeStyle = g.fillStyle = s.couleur; g.lineWidth = 1.6; g.setLineDash([5, 4]);
+    if (pts.length > 1) { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); }
+    if (pts.length < 150) pts.forEach(p => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 2.5, 0, 7); g.fill(); });
+  });
+  g.globalAlpha = 1;
   series.forEach(s => {
     const pts = s.pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
     g.strokeStyle = g.fillStyle = s.couleur; g.lineWidth = 2; g.setLineDash([]);
     if (s.ligne && pts.length > 1) { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); }
     if (pts.length < 150) pts.forEach(p => { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 3.5, 0, 7); g.fill(); });
-    if (series.length > 1 && s.nom) {
-      g.fillRect(lx, T + 8, 12, 12); g.fillStyle = '#1d2330'; g.textBaseline = 'top'; g.fillText(s.nom, lx + 16, T + 7);
-      lx += g.measureText(s.nom).width + 34;
-    }
   });
+  if (e.tangente) {                               // tangente : droite y = y0 + a(x − x0) sur toute la largeur
+    const t = e.tangente;
+    g.strokeStyle = '#7b1fa2'; g.lineWidth = 1.8; g.setLineDash([]); g.beginPath();
+    g.moveTo(X(gx.min), Y(t.y + t.a * (gx.min - t.x))); g.lineTo(X(gx.max), Y(t.y + t.a * (gx.max - t.x))); g.stroke();
+    g.fillStyle = '#7b1fa2'; g.beginPath(); g.arc(X(t.x), Y(t.y), 5, 0, 7); g.fill();
+  }
+  g.restore();
+  // légende : séries courantes puis essais
+  let lx = L + 8; g.textBaseline = 'top';
+  const leg = series.length > 1 ? series.filter(s => s.nom).map(s => [s.couleur, s.nom, 1]) : [];
+  if (e.essais.length) { if (series.length === 1) leg.push([series[0].couleur, 'Essai en cours', 1]);
+                         e.essais.forEach(es => leg.push([es.series[0].couleur, es.nom, 0.5])); }
+  leg.forEach(([c, n, a]) => {
+    g.globalAlpha = a; g.fillStyle = c; g.fillRect(lx, T + 8, 12, 12); g.globalAlpha = 1;
+    g.fillStyle = '#1d2330'; g.fillText(n, lx + 16, T + 7); lx += g.measureText(n).width + 34;
+  });
+  // rectangle de zoom en cours
+  if (e.sel) { g.strokeStyle = '#1f4e8c'; g.setLineDash([4, 3]); g.lineWidth = 1; g.fillStyle = 'rgba(31,78,140,.08)';
+               const { x1, y1, x2, y2 } = e.sel; g.fillRect(x1, y1, x2 - x1, y2 - y1); g.strokeRect(x1, y1, x2 - x1, y2 - y1); g.setLineDash([]); }
+  // curseur : point le plus proche (≤ 30 px), sinon position du pointeur
+  if (e.curseur) {
+    const [px, py] = e.curseur, b = plusProche(e, px, py);
+    let cx, cy, txt;
+    if (b && b.d <= 30) { cx = X(b.p[0]); cy = Y(b.p[1]); txt = `${b.nom ? b.nom + ' : ' : ''}x = ${lab(b.p[0])} ; y = ${lab(b.p[1])}`; }
+    else { cx = px; cy = py; txt = `x = ${lab(e.ech.ix(px).toPrecision(4))} ; y = ${lab(e.ech.iy(py).toPrecision(4))}`; }
+    if (cx >= L && cx <= L + w && cy >= T && cy <= T + h) {
+      g.strokeStyle = '#1f4e8c'; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(cx, T); g.lineTo(cx, T + h); g.moveTo(L, cy); g.lineTo(L + w, cy); g.stroke(); g.setLineDash([]);
+      g.font = '12px system-ui,sans-serif'; const tw = g.measureText(txt).width + 12;
+      const bx = Math.min(cx + 8, L + w - tw), by = cy - 26 < T ? cy + 8 : cy - 26;
+      g.fillStyle = 'rgba(255,255,255,.93)'; g.fillRect(bx, by, tw, 20); g.strokeStyle = '#1f4e8c'; g.strokeRect(bx, by, tw, 20);
+      g.fillStyle = '#1d2330'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(txt, bx + 6, by + 10);
+      if (e.info) e.info.textContent = txt;
+    }
+  }
 }
 
 /* Enregistrement automatique à intervalle régulier */

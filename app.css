@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, lycée du Hainaut (voir LICENCE.md) */
 :root{--bleu:#1f4e8c;--fond:#f5f7fb;--bord:#cfd6e3;--texte:#1d2330;--gris:#5b6475;--rouge:#b3261e}
 [hidden]{display:none !important}
 *{box-sizing:border-box}
@@ -137,3 +138,10 @@ h1 .cr-bouton{float:right;font-size:.85rem;font-weight:500;margin-top:4px}
 .cercle-chr .pt{position:absolute;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid #1d2330;z-index:1;background:#fff}
 .cercle-chr .pt.perc{border-color:#fff;background:#1d2330}
 td input.ex{width:18px;height:18px}
+
+/* outils des graphiques (v27) */
+.outils-graphe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.outils-graphe button{font-size:13px;padding:4px 10px;border:1px solid var(--bord);border-radius:5px;background:#fff;color:var(--texte);cursor:pointer}
+.outils-graphe button.actif{background:var(--bleu);color:#fff;border-color:var(--bleu)}
+.outils-graphe .info-graphe{font-size:13px;color:var(--gris);flex:1 1 220px}
+@media print{.outils-graphe{display:none}}

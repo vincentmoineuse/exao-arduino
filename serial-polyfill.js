@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 // web-serial-polyfill 1.0.15 (Google LLC, licence Apache 2.0) : port série via WebUSB pour Chrome Android
 // Version modifiée pour le labo (lectures USB non concurrentes, paquets vides ignorés), chargée en script classique (fonctionne aussi depuis une clé USB).
 (function () {

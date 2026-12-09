@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : fréquence de rotation d'un moteur (tachymètre)
   Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse

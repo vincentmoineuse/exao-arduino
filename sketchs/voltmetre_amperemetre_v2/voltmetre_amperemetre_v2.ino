@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : voltmètre-ampèremètre continu / alternatif — version 2 : puissance active et déphasage
   Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse
