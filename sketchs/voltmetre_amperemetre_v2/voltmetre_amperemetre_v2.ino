@@ -6,8 +6,13 @@
   Matériel : Arduino Uno + Grove Base Shield
     - Courant : capteur Grove ±5 A AC/DC (Seeed 101020615, ACS70331, 200 mV/A, isolé) -> connecteur Grove A0
     - Tension : diviseur à point milieu sur plaque à pastilles -> connecteur Grove A1
-        V+ --150 kΩ-- point milieu ; 20 kΩ vers +5 V ; 20 kΩ vers GND = COM
-        tension au point milieu = 2,5 V + 0,0625 × U  (±40 V crête au maximum)
+        V+ --150 kΩ-- point milieu ; 18 kΩ vers +5 V (fil rouge) ; 22 kΩ vers GND = COM (fil noir)
+        tension au point milieu = 2,58 V + 0,0619 × U  ->  U mesurable de -41,7 V à +39,1 V
+        (24 V efficaces = 34 V crête : marge d'environ 15 % sur chaque alternance)
+        NE PAS INVERSER 18 k et 22 k : la limite négative tomberait à -34 V, sans marge.
+        Impédance vue par A1 : 150 k // 18 k // 22 k = 9,3 kΩ (< 10 kΩ conseillés pour le CAN) ;
+        impédance d'entrée du voltmètre : 150 k + 18 k // 22 k = 160 kΩ.
+        (Diviseur modifié le 10/12/2026 : auparavant 20 k / 20 k, décalage réel 2,34 V.)
   Très basse tension uniquement : le COM du voltmètre est relié à la masse du PC par l'USB.
 
   Principe : pendant 0,5 s, on mesure alternativement i et u (environ 4 800 couples).
@@ -35,7 +40,8 @@
 
 const uint8_t PIN_I = A0, PIN_U = A1;
 const float VREF = 5.0;
-const float K_U = VREF / 1023.0 / 0.0625;   // V par pas du CAN
+const float ATT_U = (1.0 / 150.0) / (1.0 / 150.0 + 1.0 / 18.0 + 1.0 / 22.0);   // atténuation du diviseur = 0,061914
+const float K_U = VREF / 1023.0 / ATT_U;     // V par pas du CAN
 const float K_I = VREF / 1023.0 / 0.200;    // A par pas du CAN
 const unsigned long FENETRE_MS = 500;
 const int HYST = 6;                         // hystérésis des passages par zéro (pas du CAN)
@@ -43,15 +49,15 @@ const long DECALAGE_IU_US = 55;             // la mesure de u suit celle de i d'
 const uint8_t MAX_DT = 64;
 
 struct Cal { uint16_t magic; float zU, zI, gU, gI; } cal;
-const uint16_t MAGIC = 0xA51C;
+const uint16_t MAGIC = 0xA52D;   // changé avec le diviseur 150k/18k/22k : l'ancien étalonnage est ignoré
 
-void calDefaut() { cal.magic = MAGIC; cal.zU = 511.5; cal.zI = 1.5 / VREF * 1023.0; cal.gU = 1.0; cal.gI = 1.0; }
+void calDefaut() { cal.magic = MAGIC; cal.zU = 527.8;   /* 2,58 V */ cal.zI = 1.5 / VREF * 1023.0; cal.gU = 1.0; cal.gI = 1.0; }
 void calEnvoyer() {
   Serial.print(F("CAL;")); Serial.print(cal.zU, 2); Serial.print(';'); Serial.print(cal.zI, 2);
   Serial.print(';'); Serial.print(cal.gU, 5); Serial.print(';'); Serial.println(cal.gI, 5);
 }
 
-float dernierMoyU = 511.5, dernierMoyI = 306.9;   // moyennes brutes (pas du CAN) de la dernière fenêtre
+float dernierMoyU = 527.8, dernierMoyI = 306.9;   // moyennes brutes (pas du CAN) de la dernière fenêtre
 
 char buf[20]; uint8_t idx = 0;
 void lireCommande() {

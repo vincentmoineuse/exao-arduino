@@ -26,7 +26,7 @@ Repères d'état affichés dans l'appli (tuiles, menu et bandeau en haut de page
 
 | Domaine | Page | Capteur / matériel | Sketch | Ligne série | État |
 |---|---|---|---|---|---|
-| Électricité | ⚡ Voltmètre-ampèremètre 🧪 | Grove ±5 A AC/DC 101020615 (A0) + diviseur à point milieu 150 k / 20 k / 20 k (A1) | `voltmetre_amperemetre_v2` | `M;Umoy;Ueff;Imoy;Ieff;f;sat;P;phi` + `CAL;zU;zI;gU;gI` | Calculs validés sur signaux simulés ; **boîtier pas encore monté** |
+| Électricité | ⚡ Voltmètre-ampèremètre 🧪 | Grove ±5 A AC/DC 101020615 (A0) + diviseur à point milieu 150 k / 18 k (+5 V) / 22 k (GND) (A1) | `voltmetre_amperemetre_v2` | `M;Umoy;Ueff;Imoy;Ieff;f;sat;P;phi` + `CAL;zU;zI;gU;gI` | Calculs validés sur signaux simulés ; **boîtier pas encore monté** |
 | Électricité | ⚙️ Tachymètre 🧪 | Capteur IR réfléchissant Grove (sortie numérique) ou capteur Hall + aimant, sur D2 | `tachymetre` | `R;f_impulsions_Hz;n` | **Capteur à acheter**, boîtier à faire |
 | Mécanique | 🚗 Mouvement 🧪 | Télémètre ultrasons Grove 101020010 (D7) | `ultrasons_exao` (commande `MV1` / `MV0`) | `X;temps_ms;echo_µs` | Testé en simulation, **à tester en vrai** |
 | Mécanique | 🎬 Pointage vidéo | Aucun (vidéo importée depuis un téléphone) | — | — | **Validé** (01/12) : vidéos du labo et vidéo filmée au smartphone |
