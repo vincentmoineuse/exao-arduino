@@ -2308,6 +2308,77 @@ const cr = (() => {
   $('cr-source').onchange = () => { crSource = $('cr-source').value; remplir(true); };
   $('cr-maj').onclick = () => remplir(false);
   $('cr-imp').onclick = () => { $('cr-notes-imp').textContent = $('cr-notes').value; window.print(); };
+  $('cr-pdf').onclick = () => enregistrerPDF();
+
+  /* PDF direct (v30) : copie de la feuille mise en page comme à l'impression, rendue en image par html2canvas
+     (bibliothèque MIT, lib/, chargée seulement au premier clic), puis écrite dans un PDF A4 (une ou plusieurs pages). */
+  function chargerScript(src) {
+    return new Promise((ok, ko) => {
+      if (window.html2canvas) return ok();
+      const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => ko(new Error('chargement de ' + src));
+      document.head.appendChild(sc);
+    });
+  }
+  function pdfDepuisJPEG(pages, largPx, hautPx) {   // pages : [{octets: Uint8Array JPEG, h: hauteur en px}]
+    const W = 595.28, H = 841.89, marge = 28, lw = W - 2 * marge, k = lw / largPx;
+    const enc = new TextEncoder(), morceaux = [], offs = []; let taille = 0;
+    const ajout = d => { const b = typeof d === 'string' ? enc.encode(d) : d; morceaux.push(b); taille += b.length; };
+    const objet = (n, corps, flux) => { offs[n] = taille; ajout(`${n} 0 obj\n${corps}\n`); if (flux) { ajout('stream\n'); ajout(flux); ajout('\nendstream\n'); } ajout('endobj\n'); };
+    const n = pages.length, kids = pages.map((_, i) => `${3 + 3 * i} 0 R`).join(' ');
+    ajout('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    objet(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    objet(2, `<< /Type /Pages /Kids [${kids}] /Count ${n} >>`);
+    pages.forEach((p, i) => {
+      const o = 3 + 3 * i, h = p.h * k;
+      const cs = enc.encode(`q ${lw.toFixed(2)} 0 0 ${h.toFixed(2)} ${marge} ${(H - marge - h).toFixed(2)} cm /Im0 Do Q`);
+      objet(o, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 ${o + 1} 0 R >> >> /Contents ${o + 2} 0 R >>`);
+      objet(o + 1, `<< /Type /XObject /Subtype /Image /Width ${largPx} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.octets.length} >>`, p.octets);
+      objet(o + 2, `<< /Length ${cs.length} >>`, cs);
+    });
+    const nb = 3 + 3 * n, xref = taille;
+    let t = `xref\n0 ${nb}\n0000000000 65535 f \n`;
+    for (let i = 1; i < nb; i++) t += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    ajout(t + `trailer\n<< /Size ${nb} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(morceaux, { type: 'application/pdf' });
+  }
+  async function enregistrerPDF() {
+    const bouton = $('cr-pdf'), texte = bouton.textContent;
+    bouton.disabled = true; bouton.textContent = '⏳ Création du PDF…';
+    let copie;
+    try {
+      await chargerScript('lib/html2canvas.min.js');
+      $('cr-notes-imp').textContent = $('cr-notes').value;
+      copie = $('cr-feuille').cloneNode(true);
+      copie.id = 'cr-export'; copie.classList.add('cr-export');
+      // les champs deviennent du texte (html2canvas rend mal les champs de formulaire)
+      const src = $('cr-feuille').querySelectorAll('input'), dst = copie.querySelectorAll('input');
+      dst.forEach((el, i) => { const sp = document.createElement('span'); sp.className = el.className + ' champ-export'; sp.textContent = src[i].value || ' '; el.replaceWith(sp); });
+      copie.querySelectorAll('textarea').forEach(el => el.remove());
+      copie.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+      document.body.appendChild(copie);
+      const canvas = await window.html2canvas(copie, { scale: 2, backgroundColor: '#ffffff', logging: false });
+      // découpage en pages A4 (rapport hauteur/largeur de la zone utile)
+      const hPage = Math.floor(canvas.width * (841.89 - 56) / (595.28 - 56)), pages = [];
+      for (let y = 0; y < canvas.height; y += hPage) {
+        const h = Math.min(hPage, canvas.height - y), c = document.createElement('canvas');
+        c.width = canvas.width; c.height = h;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, h); g.drawImage(canvas, 0, -y);
+        const b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1], bin = atob(b64), oct = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+        pages.push({ octets: oct, h });
+      }
+      const blob = pdfDepuisJPEG(pages, canvas.width, canvas.height);
+      const titre = ($('cr-titre').value || 'compte_rendu').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'compte_rendu';
+      const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${titre}_${date}.pdf`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (err) {
+      alert("Le PDF n'a pas pu être créé (" + err.message + "). Utilisez « 🖨 Imprimer » puis « Enregistrer au format PDF ».");
+    } finally {
+      if (copie) copie.remove();
+      bouton.disabled = false; bouton.textContent = texte;
+    }
+  }
 
   function lireTableau(k) {
     const th = [...document.querySelectorAll(`#${k}-thead th`)].map(e => e.textContent.trim());

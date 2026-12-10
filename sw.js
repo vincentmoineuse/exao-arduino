@@ -4,10 +4,10 @@
    Les requêtes contournent le cache HTTP du navigateur (GitHub Pages le garde 10 min),
    pour ne jamais mélanger une nouvelle page avec un ancien script.
    Après une modification des fichiers : augmenter VERSION ici et le ?v= dans index.html. */
-const VERSION = 'exao-v29';
+const VERSION = 'exao-v30';
 const FICHIERS = [
   './', './index.html', './app.js', './app.css', './serial-polyfill.js', './manifest.webmanifest',
-  './vitesse_son.html', './icones/icone-192.png', './icones/icone-512.png', './icones/icone-maskable-512.png'
+  './vitesse_son.html', './lib/html2canvas.min.js', './icones/icone-192.png', './icones/icone-512.png', './icones/icone-maskable-512.png'
 ];
 
 self.addEventListener('install', e => {

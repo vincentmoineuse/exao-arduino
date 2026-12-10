@@ -29,6 +29,7 @@ L'usage dans les établissements scolaires (impression des boîtiers, photocopie
 
 - **Spectrophotomètre** : sketchs `spectro_as7341` et `spectro_as7262` écrits d'après le « Mini spectro » (v1 AS7262, v2 AS7341) de **Stéphane Laurent** (professeur de physique-chimie) et **Sylvie Bernard-Villain** (technicienne de laboratoire), lycée Valin, La Rochelle : même capteur et mêmes réglages de mesure. Le code et le boîtier ont été réécrits pour ce projet. Les auteurs n'indiquent pas de licence pour leurs fichiers : la présente licence ne s'applique pas à leurs travaux d'origine.
 - **Bibliothèques Arduino** (installées séparément, non incluses dans le dépôt) : chacune garde sa propre licence — Adafruit AS7341, Adafruit VEML7700 et Adafruit BusIO (BSD), SparkFun AS726X (licence SparkFun, code ouvert), DallasTemperature (LGPL 2.1), OneWire (licence de type MIT), Grove LCD RGB Backlight (MIT).
+- **html2canvas 1.4.1** (Niklas von Hertzen, licence MIT, fichier `lib/html2canvas.min.js` et sa licence `lib/html2canvas.LICENSE.txt`) : sert à l'enregistrement direct du compte rendu en PDF. La licence MIT est compatible avec la GPL v3.
 - **Marques** : Arduino, Grove, Seeed Studio, Adafruit, Jeulin, Foxy et Sysam sont des marques de leurs propriétaires respectifs ; leur citation n'implique aucun partenariat.
 
 ## 4. Absence de garantie

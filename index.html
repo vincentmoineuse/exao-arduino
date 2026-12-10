@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=29">
+<link rel="stylesheet" href="app.css?v=30">
 </head>
 <body>
 
@@ -677,12 +677,13 @@
 <!-- ================= COMPTE RENDU ================= -->
 <section id="vue-cr" class="vue" hidden>
   <h1>Compte rendu d'expérience</h1>
-  <p class="info noprint">Reprend les mesures d'une page de l'appli : tableau (10 points au plus), graphique et résultats, avec un espace pour vos annotations. Faire d'abord l'expérience sur sa page, puis ouvrir le compte rendu (bouton <b>📝 Compte rendu</b> de la page, ou ici). <b>Imprimer / PDF</b> permet d'imprimer ou d'enregistrer le compte rendu en PDF (choisir « Enregistrer au format PDF » comme imprimante).</p>
+  <p class="info noprint">Reprend les mesures d'une page de l'appli : tableau (10 points au plus), graphique et résultats, avec un espace pour vos annotations. Faire d'abord l'expérience sur sa page, puis ouvrir le compte rendu (bouton <b>📝 Compte rendu</b> de la page, ou ici). <b>🖨 Imprimer</b> envoie le compte rendu à l'imprimante ; <b>📄 Enregistrer en PDF</b> crée directement un fichier PDF (format A4), sans passer par la fenêtre d'impression.</p>
   <fieldset class="noprint">
     <legend>Expérience</legend>
     <label>Données de la page <select id="cr-source"></select></label>
     <button id="cr-maj">↻ Actualiser les données</button>
-    <button id="cr-imp" class="primaire">🖨 Imprimer / PDF</button>
+    <button id="cr-imp" class="primaire">🖨 Imprimer</button>
+    <button id="cr-pdf" class="primaire">📄 Enregistrer en PDF</button>
     <div class="petit" id="cr-info"></div>
   </fieldset>
   <div id="cr-feuille" class="cr-feuille">
@@ -716,7 +717,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=29"></script>
-<script src="app.js?v=29"></script>
+<script src="serial-polyfill.js?v=30"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>

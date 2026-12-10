@@ -147,3 +147,13 @@ td input.ex{width:18px;height:18px}
 .outils-graphe button.actif{background:var(--bleu);color:#fff;border-color:var(--bleu)}
 .outils-graphe .info-graphe{font-size:13px;color:var(--gris);flex:1 1 220px}
 @media print{.outils-graphe{display:none}}
+
+/* export PDF direct du compte rendu (v30) : copie hors écran, mise en page de l'impression */
+.cr-export{position:fixed;left:-10000px;top:0;width:760px;background:#fff;border:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
+.cr-export .champ-export{display:inline-block;min-width:3cm;border-bottom:1px dotted #999}
+.cr-export .cr-titre{display:block;font-size:20px;font-weight:700;border:none}
+.cr-export .cr-notes-imp{display:block;white-space:pre-wrap;min-height:6cm;border:1px solid #999;border-radius:4px;padding:8px;
+  background:repeating-linear-gradient(#fff 0 27px,#ccc 27px 28px)}
+.cr-export .cr-pied{display:block;margin-top:10px;font-size:12px;color:#666;text-align:right}
+.cr-export .cr-graphe{max-height:340px;margin:0 auto;display:block}
+.cr-export .tableau{max-height:none!important;overflow:visible!important}
