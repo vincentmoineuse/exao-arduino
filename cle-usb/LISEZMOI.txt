@@ -68,6 +68,10 @@ la mesure sur un ecran Grove LCD RGB Backlight 16x2 (connecteur I2C du shield).
 2. Dans le sketch, remplacer  #define AVEC_LCD 0  par  #define AVEC_LCD 1
    puis televerser. Sans ecran, laisser 0 (pas de bibliotheque a installer).
 
+NOTICE
+La notice (PDF, 20 pages) se telecharge depuis l'appli : bouton "Notice" en haut
+a droite. Elle se trouve aussi dans app/docs/notice_exao_arduino_v2.pdf.
+
 LICENCE
 (c) 2026 Vincent Moineuse, laboratoire de physique-chimie du lycee du Hainaut.
 - Code (appli, sketchs, lanceur) : GNU GPL v3 ou version ulterieure (fichier LICENSE).
