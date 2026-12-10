@@ -1,7 +1,7 @@
 # EXAO Arduino — Lycée du Hainaut
 
 Appli web d'acquisition pour les boîtiers Arduino Uno + shield Grove du laboratoire de physique-chimie :
-température (3 sondes DS18B20), pression (MPX5700AP), intensité sonore (Grove Loudness), voltmètre-ampèremètre (0-24 V, 0-5 A, continu et alternatif, puissance active, déphasage, énergie), vitesse du son et mouvement rectiligne (télémètre à ultrasons), tachymètre (fréquence de rotation), et un onglet de pointage vidéo sans Arduino (vidéo importée : x(t), y(t), v, a, énergies).
+température (3 sondes DS18B20), pression (MPX5700AP), intensité sonore (Grove Loudness), voltmètre-ampèremètre (±34 V soit 24 V efficaces, 0-5 A ; diviseur 150 k / 18 k / 22 k, continu et alternatif, puissance active, déphasage, énergie), vitesse du son et mouvement rectiligne (télémètre à ultrasons), tachymètre (fréquence de rotation), et un onglet de pointage vidéo sans Arduino (vidéo importée : x(t), y(t), v, a, énergies).
 Le boîtier branché est reconnu automatiquement à partir des lignes série (115 200 bauds).
 
 - **En ligne (PWA installable)** : https://vincentmoineuse.github.io/exao-arduino/
