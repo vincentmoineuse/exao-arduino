@@ -32,6 +32,10 @@
     PC -> Arduino : "ZU" zéro tension (V+ relié à COM ; bornes ouvertes = +2,75 V environ)   "ZI" zéro courant (aucun courant)
                     "GU1.0123" / "GI0.9876" nouveaux gains        "RAZ" valeurs par défaut
                     "CAL" renvoie les valeurs d'étalonnage
+                    "W<dt>" mode oscilloscope (14/12/2026) : une rafale de N_OSC couples (u, i) espacés de dt µs
+                            (dt >= 110), déclenchée sur le passage par zéro montant de u (sinon de i, sinon libre).
+    Arduino -> PC : "W;n;dt_us;déclenchement(U/I/L);kU;kI;zU;zI;u,i;u,i;..."  (valeurs brutes du CAN ;
+                    u en V = (brut - zU) × kU, i en A = (brut - zI) × kI ; u mesurée environ 55 µs après i)
   Les 7 premiers champs de la ligne M sont identiques à la version 1 : les anciennes pages restent compatibles.
   L'étalonnage enregistré en EEPROM par la version 1 est conservé (même structure).
 */
@@ -47,6 +51,8 @@ const unsigned long FENETRE_MS = 500;
 const int HYST = 6;                         // hystérésis des passages par zéro (pas du CAN)
 const long DECALAGE_IU_US = 55;             // la mesure de u suit celle de i d'environ 55 µs
 const uint8_t MAX_DT = 64;
+const uint16_t N_OSC = 240;                  // mode oscilloscope : 240 couples (960 octets de RAM)
+uint16_t oscU[N_OSC], oscI[N_OSC];
 
 struct Cal { uint16_t magic; float zU, zI, gU, gI; } cal;
 const uint16_t MAGIC = 0xA52D;   // changé avec le diviseur 150k/18k/22k : l'ancien étalonnage est ignoré
@@ -60,6 +66,7 @@ void calEnvoyer() {
 float dernierMoyU = 527.8, dernierMoyI = 306.9;   // moyennes brutes (pas du CAN) de la dernière fenêtre
 
 char buf[20]; uint8_t idx = 0;
+void oscillo(long dt);
 void lireCommande() {
   while (Serial.available()) {
     char c = Serial.read();
@@ -72,11 +79,50 @@ void lireCommande() {
       else if (buf[0] == 'G' && buf[1] == 'I') { float g = atof(buf + 2); if (g > 0.5 && g < 2) cal.gI = g; }
       else if (!strcmp(buf, "RAZ")) calDefaut();
       else if (!strcmp(buf, "CAL")) modif = false;
+      else if (buf[0] == 'W') { oscillo(atol(buf + 1)); continue; }
       else continue;
       if (modif) EEPROM.put(0, cal);
       calEnvoyer();
     } else if (c != '\r' && idx < sizeof(buf) - 1) buf[idx++] = c;
   }
+}
+
+// Mode oscilloscope : rafale de N_OSC couples (i puis u) à intervalle régulier, puis envoi en une ligne.
+void oscillo(long dt) {
+  if (dt < 110) dt = 110;                     // 2 conversions de ~52 µs
+  if (dt > 20000) dt = 20000;
+  const int zu = (int)(cal.zU + 0.5), zi = (int)(cal.zI + 0.5);
+  char trig = 'L';                            // L = libre (pas de passage par zéro trouvé)
+  // déclenchement : u passe sous zéro - HYST puis remonte au-dessus de zéro (au plus 120 ms d'attente)
+  unsigned long t0 = millis(); bool arme = false;
+  while (millis() - t0 < 120) {
+    int u = analogRead(PIN_U);
+    if (!arme && u < zu - HYST) arme = true;
+    if (arme && u >= zu) { trig = 'U'; break; }
+  }
+  if (trig == 'L') {                          // sinon sur le courant
+    t0 = millis(); arme = false;
+    while (millis() - t0 < 120) {
+      int i = analogRead(PIN_I);
+      if (!arme && i < zi - HYST) arme = true;
+      if (arme && i >= zi) { trig = 'I'; break; }
+    }
+  }
+  unsigned long debut = micros(), tProchain = debut, tDernier = debut;
+  for (uint16_t k = 0; k < N_OSC; k++) {
+    while ((long)(micros() - tProchain) < 0) {}
+    tDernier = micros();
+    oscI[k] = analogRead(PIN_I);
+    oscU[k] = analogRead(PIN_U);
+    tProchain += dt;
+  }
+  float dtMoy = (float)(tDernier - debut) / (N_OSC - 1);        // intervalle réel moyen (µs)
+  Serial.print(F("W;")); Serial.print(N_OSC); Serial.print(';'); Serial.print(dtMoy, 1); Serial.print(';');
+  Serial.print(trig); Serial.print(';');
+  Serial.print(K_U * cal.gU, 6); Serial.print(';'); Serial.print(K_I * cal.gI, 6); Serial.print(';');
+  Serial.print(cal.zU, 1); Serial.print(';'); Serial.print(cal.zI, 1);
+  for (uint16_t k = 0; k < N_OSC; k++) { Serial.print(';'); Serial.print(oscU[k]); Serial.print(','); Serial.print(oscI[k]); }
+  Serial.println();
 }
 
 void setup() {

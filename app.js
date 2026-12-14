@@ -181,7 +181,7 @@ function identifier(p) {
   if (p[0] === 'T' && p.length === 5) return 'vit';
   if (p[0] === 'P' && p.length >= 2) return 'pres';
   if (p[0] === 'S' && p.length >= 4) return 'son';
-  if ((p[0] === 'M' && p.length >= 7) || (p[0] === 'CAL' && p.length >= 5)) return 'va';
+  if ((p[0] === 'M' && p.length >= 7) || (p[0] === 'CAL' && p.length >= 5) || (p[0] === 'W' && p.length >= 10)) return 'va';
   if (p[0] === 'X' && p.length >= 3) return 'mvt';
   if (p[0] === 'R' && p.length >= 3) return 'tach';
   if ((p[0] === 'H' && p.length >= 4) || (p[0] === 'CALH' && p.length >= 7)) return 'ph';
@@ -263,7 +263,7 @@ function graduations(min, max, n) {
   const brut = (max - min) / n, p = 10 ** Math.floor(Math.log10(brut)), r = brut / p;
   const pas = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * p;
   const d = Math.floor(min / pas) * pas, f = Math.ceil(max / pas) * pas, t = [];
-  for (let v = d; v <= f + pas / 2; v += pas) t.push(+v.toPrecision(10));
+  for (let k = 0, v = d; v <= f + pas / 2; k++, v = d + k * pas) t.push(Math.abs(v) < pas * 1e-6 ? 0 : +v.toPrecision(10));
   return { t, min: d, max: f, pas };
 }
 
@@ -709,6 +709,7 @@ const va = (() => {
 
   let energie = 0, dureeE = 0, comptage = false, dernierE = null;
   function ligne(p) {
+    if (p[0] === 'W') { recevoirOsc(p); return; }
     if (p[0] === 'CAL') {
       cal = { zU: num(p[1]), zI: num(p[2]), gU: num(p[3]), gI: num(p[4]) };
       $('va-cal').textContent = `Valeurs enregistrées dans la carte : zéro U ${fmt(cal.zU, 1)}, zéro I ${fmt(cal.zI, 1)} (pas du CAN), gain U ${fmt(cal.gU, 4)}, gain I ${fmt(cal.gI, 4)}`;
@@ -761,7 +762,60 @@ const va = (() => {
     const m = mode();
     return { u: moyenne(r.map(h => m === 'moy' ? h.um : h.ue)), i: moyenne(r.map(h => m === 'moy' ? h.im : h.ie)), p: moyenne(r.map(puissance)) };
   }
-  $('va-type').onchange = () => { $('va-zcar').hidden = typ() !== 'car'; $('va-ztps').hidden = typ() !== 'tps'; dessiner(); };
+  $('va-type').onchange = () => {
+    $('va-zcar').hidden = typ() !== 'car'; $('va-ztps').hidden = typ() !== 'tps'; $('va-zosc').hidden = typ() !== 'osc';
+    $('va-graphe2').hidden = typ() !== 'osc';
+    if (typ() !== 'osc') oscArreter();
+    dessiner();
+  };
+
+  // ---- oscilloscope (v32) : rafales "W;n;dt;trig;kU;kI;zU;zI;u,i;..." envoyées par la carte sur demande "W<dt>" ----
+  let osc = null, oscMarche = false, oscAttente = null, oscDemande = 0;
+  function oscDemander() {
+    const dt = Math.max(110, Math.round(num($('va-osc-duree').value) * 1000 / 239));
+    oscDemande = Date.now();
+    envoyer('W' + dt, true);
+    clearTimeout(oscAttente);
+    oscAttente = setTimeout(() => {               // pas de réponse : ancien sketch ou boîtier débranché
+      $('va-res').innerHTML = '<span class="alerte">Aucune courbe reçue : téléverser le sketch voltmetre_amperemetre_v2 du 14/12/2026 (mode oscilloscope), puis relancer.</span>';
+      $('va-res').hidden = false; oscArreter();
+    }, 3000);
+  }
+  function oscArreter() { oscMarche = false; clearTimeout(oscAttente); $('va-osc-go').textContent = '▶ Lancer'; $('va-osc-go').classList.add('primaire'); }
+  function recevoirOsc(p) {
+    clearTimeout(oscAttente);
+    const n = num(p[1]), dt = num(p[2]) / 1000, trig = p[3], kU = num(p[4]), kI = num(p[5]), zU = num(p[6]), zI = num(p[7]);
+    const t = [], u = [], i = [];
+    for (let k = 0; k < n && 8 + k < p.length; k++) {
+      const [bu, bi] = p[8 + k].split(',').map(Number);
+      t.push(k * dt); i.push((bi - zI) * kI); u.push((bu - zU) * kU);
+    }
+    osc = { t, u, i, dt, trig, du: 0.055, sat: u.some((_, k) => { const [bu, bi] = p[8 + k].split(',').map(Number); return bu <= 1 || bu >= 1022 || bi <= 1 || bi >= 1022; }) };
+    if (typ() === 'osc') dessiner();
+    if (oscMarche) setTimeout(() => { if (oscMarche && vue === 'va') oscDemander(); else oscArreter(); }, Math.max(0, 400 - (Date.now() - oscDemande)));
+  }
+  $('va-osc-go').onclick = () => {
+    if (oscMarche) { oscArreter(); return; }
+    if (!port) { alert("Connectez d'abord l'Arduino."); return; }
+    oscMarche = true; $('va-osc-go').textContent = '■ Figer'; $('va-osc-go').classList.remove('primaire'); oscDemander();
+  };
+  $('va-osc-une').onclick = () => { if (!port) { alert("Connectez d'abord l'Arduino."); return; } oscArreter(); oscDemander(); };
+  $('va-osc-duree').onchange = () => { if (oscMarche) oscDemander(); };
+  $('va-osc-csv').onclick = () => {
+    if (!osc) { alert('Aucune courbe : lancez une acquisition.'); return; }
+    exporterCSV('oscilloscope_u_i', ['t (ms)', 'u (V)', 'i (A)'], osc.t.map((x, k) => [+x.toFixed(3), +osc.u[k].toFixed(3), +osc.i[k].toFixed(4)]));
+  };
+  // passages par zéro montants (interpolés) d'un signal : période et instants
+  function passages(t, y) {
+    const max = Math.max(...y), min = Math.min(...y), h = 0.1 * (max - min);
+    if (max - min < 1e-9) return [];
+    const z = (max + min) / 2, r = []; let arme = false;
+    for (let k = 1; k < y.length; k++) {
+      if (y[k - 1] < z - h) arme = true;
+      if (arme && y[k - 1] < z && y[k] >= z) { r.push(t[k - 1] + (z - y[k - 1]) / (y[k] - y[k - 1]) * (t[k] - t[k - 1])); arme = false; }
+    }
+    return r;
+  }
   $('va-pt').onclick = () => {
     const l = lecture(); if (!l) { alert("Aucune mesure reçue : connectez le boîtier voltmètre-ampèremètre."); return; }
     car.push(l); dessiner();
@@ -792,6 +846,29 @@ const va = (() => {
             : `Générateur (U = E − r·I) : force électromotrice E ≈ ${fmt(r.b, 2)} V, résistance interne r ≈ ${fmt(-r.a, 2)} Ω.`);
         res.hidden = false;
       } else res.hidden = true;
+    } else if (typ() === 'osc') {
+      $('va-thead').innerHTML = ''; $('va-tbody').innerHTML = '';
+      if (!osc) {
+        tracer($('va-graphe'), { xlabel: 't (ms)', ylabel: 'u (V)', series: [{ couleur: '#1f4e8c', ligne: true, pts: [] }] });
+        tracer($('va-graphe2'), { xlabel: 't (ms)', ylabel: 'i (A)', series: [{ couleur: '#b8860b', ligne: true, pts: [] }] });
+        res.hidden = true; return;
+      }
+      tracer($('va-graphe'), { xlabel: 't (ms)', ylabel: 'u (V)', y0: true, series: [{ couleur: '#1f4e8c', ligne: true, pts: osc.t.map((x, k) => [x + osc.du, osc.u[k]]) }] });
+      tracer($('va-graphe2'), { xlabel: 't (ms)', ylabel: 'i (A)', y0: true, series: [{ couleur: '#b8860b', ligne: true, pts: osc.t.map((x, k) => [x, osc.i[k]]) }] });
+      const ext = a => [Math.max(...a), Math.min(...a)];
+      const [uM, um] = ext(osc.u), [iM, im] = ext(osc.i);
+      const pu = passages(osc.t.map(x => x + osc.du), osc.u), pi = passages(osc.t, osc.i);
+      const per = l => l.length >= 2 ? (l[l.length - 1] - l[0]) / (l.length - 1) : null;
+      const T = per(pu) || per(pi);
+      let txt = `u : max ${fmt(uM, 2)} V, min ${fmt(um, 2)} V, crête à crête ${fmt(uM - um, 2)} V — i : max ${fmt(iM, 3)} A, min ${fmt(im, 3)} A`;
+      if (T) txt += `<br>Période T ≈ ${fmt(T, 2)} ms, soit f ≈ ${fmt(1000 / T, 1)} Hz`;
+      if (T && pu.length && pi.length && uM - um > 1 && iM - im > 0.1) {
+        let d = pi[0] - pu[0]; d = ((d % T) + 1.5 * T) % T - T / 2;   // ramené entre −T/2 et +T/2
+        txt += ` — retard de i sur u : ${fmt(d, 2)} ms, soit φ ≈ ${fmt(d / T * 360, 0)}°`;
+      }
+      txt += `<br><span class="petit">Déclenchement : ${osc.trig === 'U' ? 'sur u' : osc.trig === 'I' ? 'sur i' : 'libre (aucun passage par zéro)'} ; un point toutes les ${fmt(osc.dt * 1000, 0)} µs.</span>`;
+      if (osc.sat) txt += ' <span class="alerte">— DÉPASSEMENT DE CALIBRE : courbe écrêtée</span>';
+      res.innerHTML = txt; res.hidden = false;
     } else {
       remplirTableau('va-thead', 'va-tbody', ['t (s)', 'U (V)', 'I (A)', 'P (W)', 'E (J)'], tps.map(q => [fmt(q.t, 1), fmt(q.u, 2), fmt(q.i, 3), fmt(q.p, 3), fmt(q.e, 1)]), i => { tps.splice(i, 1); dessiner(); });
       const c = $('va-courbe').value, lab = { u: 'U (V)', i: 'I (A)', p: 'P (W)', e: 'E (J)' }[c], col = { u: '#1f4e8c', i: '#b8860b', p: '#6a1b9a', e: '#2e7d32' }[c];
