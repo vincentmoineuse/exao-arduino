@@ -29,7 +29,7 @@
                     V, V, A, A, Hz ; sat : 1 = U saturée, 2 = I saturé (3 = les deux) ;
                     P en W ; phi en degrés ("NA" si non mesurable : continu ou signal trop faible)
                     "CAL;zU;zI;gU;gI"   (zéros en pas du CAN, gains d'étalonnage)
-    PC -> Arduino : "ZU" zéro tension (rien de branché sur V)   "ZI" zéro courant (aucun courant)
+    PC -> Arduino : "ZU" zéro tension (V+ relié à COM ; bornes ouvertes = +2,75 V environ)   "ZI" zéro courant (aucun courant)
                     "GU1.0123" / "GI0.9876" nouveaux gains        "RAZ" valeurs par défaut
                     "CAL" renvoie les valeurs d'étalonnage
   Les 7 premiers champs de la ligne M sont identiques à la version 1 : les anciennes pages restent compatibles.

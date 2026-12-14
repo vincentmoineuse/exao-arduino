@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 
@@ -175,6 +175,7 @@
 <!-- ================= VOLTMÈTRE-AMPÈREMÈTRE ================= -->
 <section id="vue-va" class="vue" hidden>
   <h1>Voltmètre-ampèremètre</h1>
+  <p class="info">Bornes de tension <b>non branchées</b> : l'affichage indique environ 2,7 V, c'est normal (l'entrée est alors « en l'air » sur le diviseur interne). Pour lire 0 V, relier V+ et COM ; dans un circuit, la mesure est juste.</p>
   <p class="info">Calibres : tension jusqu'à ±34 V (24 V efficaces en alternatif ; mesure possible de −41 à +39 V) et intensité jusqu'à 5 A, en continu ou en alternatif. <b>Très basse tension uniquement : ne jamais brancher le secteur.</b></p>
   <div class="ligne">
     <label class="radio"><input type="radio" name="va-mode" value="moy" checked> Continu (valeur moyenne)</label>
@@ -234,7 +235,7 @@
   <details class="cadre">
     <summary>Étalonnage (professeur)</summary>
     <ol class="petit">
-      <li>Rien de branché sur V : <button id="va-zu">Zéro tension</button></li>
+      <li><b>Relier V+ et COM</b> par un cordon (bornes en court-circuit, pas laissées ouvertes) : <button id="va-zu">Zéro tension</button></li>
       <li>Aucun courant dans A : <button id="va-zi">Zéro courant</button></li>
       <li>Tension connue (multimètre de référence) : <input type="number" id="va-refu" step="0.01"> V <button id="va-cu">Étalonner U</button></li>
       <li>Intensité connue : <input type="number" id="va-refi" step="0.001"> A <button id="va-ci">Étalonner I</button></li>
@@ -717,7 +718,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=30"></script>
-<script src="app.js?v=30"></script>
+<script src="serial-polyfill.js?v=31"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
