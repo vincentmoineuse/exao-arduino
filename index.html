@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=32">
+<link rel="stylesheet" href="app.css?v=33">
 </head>
 <body>
 
@@ -19,7 +19,7 @@
     <button class="marque" data-vue="accueil" title="Accueil"><img src="icones/icone-192.png" alt=""><span>EXAO</span></button>
     <button id="page" class="page-actuelle" aria-haspopup="true" aria-expanded="false"><span id="page-ico">🏠</span><span id="page-nom">Accueil</span><span class="chevron">▾</span></button>
     <span class="espace"></span>
-    <a id="notice" class="lien-notice" href="docs/notice_exao_arduino_v2.pdf" download="notice_exao_arduino_v2.pdf" title="Télécharger la notice EXAO Arduino (PDF, 20 pages, 9 Mo)">📄<span> Notice</span></a>
+    <a id="notice" class="lien-notice" href="docs/notice_exao_arduino_v2.pdf" download="notice_exao_arduino_v2.pdf" title="Télécharger la notice EXAO Arduino (PDF, 21 pages, 9 Mo)">📄<span> Notice</span></a>
     <button id="conn" class="primaire">Connecter l'Arduino</button>
   </div>
   <div id="etat" class="etat">Non connecté</div>
@@ -34,7 +34,7 @@
   <h1>EXAO Arduino <small>Lycée du Hainaut</small></h1>
   <p class="info">Branche le boîtier, clique sur <b>Connecter l'Arduino</b> : l'appli reconnaît le boîtier et ouvre la bonne page.</p>
   <div id="tuiles"></div>
-  <p class="info">📄 <a href="docs/notice_exao_arduino_v2.pdf" download="notice_exao_arduino_v2.pdf">Télécharger la notice</a> (PDF, 20 pages) : présentation de l'appli, une fiche par mesure, exemples de TP, coût d'un poste.</p>
+  <p class="info">📄 <a href="docs/notice_exao_arduino_v2.pdf" download="notice_exao_arduino_v2.pdf">Télécharger la notice</a> (PDF, 21 pages) : présentation de l'appli, une fiche par mesure, exemples de TP, coût d'un poste.</p>
   <button id="installer" class="secondaire" hidden>📲 Installer l'appli sur cet appareil</button>
 
   <details class="aide">
@@ -176,6 +176,7 @@
 <section id="vue-va" class="vue" hidden>
   <h1>Voltmètre-ampèremètre</h1>
   <p class="info">Bornes de tension <b>non branchées</b> : l'affichage indique environ 2,7 V, c'est normal (l'entrée est alors « en l'air » sur le diviseur interne). Pour lire 0 V, relier V+ et COM ; dans un circuit, la mesure est juste.</p>
+  <p class="info">📈 <a href="#" id="va-vers-osc">Voir les courbes u(t) et i(t)</a> avec la page <b>Oscilloscope</b> (même boîtier).</p>
   <p class="info">Calibres : tension jusqu'à ±34 V (24 V efficaces en alternatif ; mesure possible de −41 à +39 V) et intensité jusqu'à 5 A, en continu ou en alternatif. <b>Très basse tension uniquement : ne jamais brancher le secteur.</b></p>
   <div class="ligne">
     <label class="radio"><input type="radio" name="va-mode" value="moy" checked> Continu (valeur moyenne)</label>
@@ -209,7 +210,7 @@
 
   <div class="ligne">
     <label>Type de relevé
-      <select id="va-type"><option value="car">Caractéristique U = f(I)</option><option value="tps">Suivi dans le temps : U(t), I(t)</option><option value="osc">Oscilloscope : u(t) et i(t)</option></select></label>
+      <select id="va-type"><option value="car">Caractéristique U = f(I)</option><option value="tps">Suivi dans le temps : U(t), I(t)</option></select></label>
   </div>
   <fieldset id="va-zcar">
     <legend>Caractéristique</legend>
@@ -228,18 +229,8 @@
     <button id="va-csv-tps">Exporter CSV</button>
     <label>Courbe <select id="va-courbe"><option value="u">U(t)</option><option value="i">I(t)</option><option value="p">P(t)</option><option value="e">E(t)</option></select></label>
   </fieldset>
-  <fieldset id="va-zosc" hidden>
-    <legend>Oscilloscope</legend>
-    <label>Durée affichée
-      <select id="va-osc-duree"><option value="20">20 ms</option><option value="40">40 ms</option><option value="60" selected>60 ms (3 périodes à 50 Hz)</option><option value="100">100 ms</option><option value="200">200 ms</option><option value="500">500 ms</option></select></label>
-    <button id="va-osc-go" class="primaire">▶ Lancer</button>
-    <button id="va-osc-une">Une acquisition</button>
-    <button id="va-osc-csv">Exporter CSV</button>
-    <div class="petit">240 points par voie, déclenchés sur le passage par zéro montant de u (sinon de i) : la courbe reste immobile à l'écran. Environ 2 images par seconde. Demande le sketch voltmetre_amperemetre_v2 du 14/12/2026.</div>
-  </fieldset>
   <div class="resultat" id="va-res" hidden></div>
   <canvas id="va-graphe" class="graphe"></canvas>
-  <canvas id="va-graphe2" class="graphe" hidden></canvas>
   <div class="tableau"><table><thead id="va-thead"></thead><tbody id="va-tbody"></tbody></table></div>
 
   <details class="cadre">
@@ -253,6 +244,35 @@
     <button id="va-rcal" class="danger">Valeurs par défaut</button>
     <div class="petit" id="va-cal">Valeurs enregistrées dans la carte : connectez l'Arduino.</div>
   </details>
+</section>
+
+<!-- ================= OSCILLOSCOPE (boîtier V/A) ================= -->
+<section id="vue-osc" class="vue" hidden>
+  <h1>Oscilloscope (boîtier V/A)</h1>
+  <p class="info">Courbes u(t) et i(t) mesurées par le boîtier voltmètre-ampèremètre : environ 9 600 mesures par seconde, ±34 V et 5 A. Adapté au 50 Hz et aux signaux jusqu'à quelques centaines de hertz ; <b>ce n'est pas un oscilloscope de laboratoire</b> (pas de signaux de plusieurs kHz). <b>Très basse tension uniquement.</b></p>
+  <fieldset>
+    <legend>Acquisition</legend>
+    <label>Durée affichée
+      <select id="osc-duree"><option value="20">20 ms</option><option value="40">40 ms</option><option value="60" selected>60 ms (3 périodes à 50 Hz)</option><option value="100">100 ms</option><option value="200">200 ms</option><option value="500">500 ms</option></select></label>
+    <label>Voies
+      <select id="osc-voies"><option value="ui">u(t) et i(t)</option><option value="u">u(t) seule</option><option value="i">i(t) seule</option></select></label>
+    <button id="osc-go" class="primaire">▶ Lancer</button>
+    <button id="osc-une">Une acquisition</button>
+    <button id="osc-csv">Exporter la courbe (CSV)</button>
+    <div class="petit">240 points par voie, déclenchés sur le passage par zéro montant de u (sinon de i) : la courbe reste immobile. Environ 2 images par seconde ; « ■ Figer » garde la dernière.</div>
+  </fieldset>
+  <div class="resultat" id="osc-res" hidden></div>
+  <canvas id="osc-graphe" class="graphe"></canvas>
+  <canvas id="osc-graphe2" class="graphe"></canvas>
+  <fieldset>
+    <legend>Relevés</legend>
+    <label>Nom <input id="osc-nom" placeholder="ex. résistance 47 Ω, bobine…" size="24"></label>
+    <button id="osc-rel" class="primaire">+ Relever les valeurs</button>
+    <button id="osc-raz" class="danger">Effacer tout</button>
+    <button id="osc-csv-rel">Exporter CSV</button>
+    <div class="petit">Ajoute au tableau les valeurs de la courbe affichée (crête, efficace, période, déphasage) ; le compte rendu reprend ce tableau et le graphique.</div>
+  </fieldset>
+  <div class="tableau"><table><thead id="osc-thead"></thead><tbody id="osc-tbody"></tbody></table></div>
 </section>
 
 <!-- ================= VITESSE DU SON ================= -->
@@ -728,7 +748,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=32"></script>
-<script src="app.js?v=32"></script>
+<script src="serial-polyfill.js?v=33"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
