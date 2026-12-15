@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=35">
+<link rel="stylesheet" href="app.css?v=36">
 </head>
 <body>
 
@@ -123,6 +123,7 @@
 <section id="vue-son" class="vue" hidden>
   <h1>Intensité sonore</h1>
   <p class="info">Grove Loudness Sensor (101020063) sur A0, sketch <b>intensite_sonore</b> (version du 01/12 : enveloppe du son). Utiliser un son continu (diapason électronique, générateur) ; régler le gain avec le potentiomètre du module pour éviter la saturation (max &lt; 1000).</p>
+  <p class="info"><b>Conseils (validés le 15/12/2026)</b> : GBF et haut-parleur, <b>fréquence entre 500 et 1 000 Hz</b> et <b>amplitude sonore importante</b> ; travailler à des distances assez grandes, par exemple <b>25, 50, 100 et 200 cm</b> : on lit alors −6 dB chaque fois que la distance double. Trop près de la source, le capteur sature.</p>
   <div class="afficheurs">
     <div class="afficheur" style="--c:#8c3b1f">
       <div class="nom">L</div>
@@ -249,7 +250,7 @@
 <!-- ================= OSCILLOSCOPE (boîtier V/A) ================= -->
 <section id="vue-osc" class="vue" hidden>
   <h1>Oscilloscope (boîtier V/A)</h1>
-  <p class="info">Tension u(t) mesurée par le boîtier voltmètre-ampèremètre (bornes V+ et COM) : environ 9 600 mesures par seconde, ±34 V. Adapté au 50 Hz et aux signaux jusqu'à quelques centaines de hertz ; <b>ce n'est pas un oscilloscope de laboratoire</b> (pas de signaux de plusieurs kHz). <b>Très basse tension uniquement.</b></p>
+  <p class="info">Tension u(t) mesurée par le boîtier voltmètre-ampèremètre (bornes V+ et COM) : environ 9 600 mesures par seconde, ±34 V. <b>Utilisation recommandée entre 20 Hz et 1 200 Hz</b> (au-dessus de 500 Hz, choisir la durée la plus courte) ; ce n'est pas un oscilloscope de laboratoire. <b>Très basse tension uniquement.</b></p>
   <fieldset>
     <legend>Acquisition</legend>
     <label>Durée affichée
@@ -745,7 +746,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=35"></script>
-<script src="app.js?v=35"></script>
+<script src="serial-polyfill.js?v=36"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

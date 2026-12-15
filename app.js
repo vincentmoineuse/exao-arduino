@@ -39,15 +39,13 @@ const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
   va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A',
           etat: 'test', note: "boîtier monté (14/12/2026), étalonnage en cours ; la puissance active et le déphasage n'ont été vérifiés que sur des signaux simulés." },
-  osc:  { ico: '📈', nom: 'Oscilloscope (boîtier V/A)', court: 'Oscilloscope', c: '#b8860b', dom: 'Électricité', txt: 'tension u(t), valeur crête, efficace, période', cap: 'boîtier V/A',
-          etat: 'test', note: "vérifié sur des signaux simulés ; demande le sketch voltmetre_amperemetre_v2 du 14/12/2026." },
+  osc:  { ico: '📈', nom: 'Oscilloscope (boîtier V/A)', court: 'Oscilloscope', c: '#b8860b', dom: 'Électricité', txt: 'tension u(t), valeur crête, efficace, période', cap: 'boîtier V/A' },   // validé le 15/12/2026
   tach: { ico: '⚙️', nom: 'Tachymètre', c: '#37474f', dom: 'Électricité', txt: 'Fréquence de rotation d\'un moteur', cap: 'capteur IR ou Hall' },
   mvt:  { ico: '🚗', nom: 'Mouvement', c: '#00695c', dom: 'Mécanique', txt: 'Position, vitesse, accélération', cap: 'boîtier ultrasons' },
   vid:  { ico: '🎬', nom: 'Pointage vidéo', c: '#6a1b9a', dom: 'Mécanique', txt: 'x(t), y(t), v, a, énergies', cap: 'sans Arduino' },
   pres: { ico: '🎈', nom: 'Pression', c: '#1f4e8c', dom: 'Mécanique', txt: 'Suivi P(t), loi de Boyle-Mariotte', cap: 'capteur MPX5700AP' },
   temp: { ico: '🌡️', nom: 'Température', c: '#c0392b', dom: 'Thermique', txt: '1 à 3 sondes, courbes θ = f(t)', cap: 'sondes DS18B20' },
-  son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son',
-          etat: 'test', note: "le sketch intensite_sonore du 01/12 (moyenne de l'enveloppe, mesure du silence) n'a pas encore été essayé avec le boîtier." },
+  son:  { ico: '🔊', nom: 'Intensité sonore', c: '#8c3b1f', dom: 'Signaux', txt: 'Niveau en dB, L = f(distance)', cap: 'capteur de son' },   // validé le 15/12/2026
   vit:  { ico: '📏', nom: 'Vitesse du son', c: '#00838f', dom: 'Signaux', txt: 'Écho ultrasonore, d = f(t)', cap: 'boîtier ultrasons' },
   pho:  { ico: '🔆', nom: 'Photomètre', c: '#6a1b9a', dom: 'Signaux', txt: 'Loi de Malus I = f(θ), loi en 1/d², suivi I(t)', cap: 'capteur de lumière Grove',
           etat: 'dev', note: "le boîtier photomètre n'est pas encore monté ; le sketch photometre et cette page n'ont été vérifiés qu'en simulation." },
