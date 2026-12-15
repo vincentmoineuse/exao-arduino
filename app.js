@@ -152,7 +152,7 @@ $('conn').onclick = async () => {
         buf += value;
         let i;
         while ((i = buf.indexOf('\n')) >= 0) { recevoir(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
-        if (buf.length > 500) buf = '';
+        if (buf.length > 8000) buf = '';             // lignes « W » de l'oscilloscope : ≈ 2 000 caractères
       }
     } catch (e) {
       erreurs++; reprises++;
@@ -2383,6 +2383,8 @@ const osc = (() => {
   function dessiner() {
     const v = voies();
     $('osc-graphe').hidden = v === 'i'; $('osc-graphe2').hidden = v === 'u';
+    [['osc-graphe', v === 'i'], ['osc-graphe2', v === 'u']].forEach(([id, cache]) => {   // barre d'outils du graphique masquée avec lui
+      const e = GRAPHES.get($(id)); if (e && e.barre) e.barre.hidden = cache; });
     remplirTableau('osc-thead', 'osc-tbody', ['Relevé', 'U<sub>max</sub> (V)', 'U<sub>eff</sub> (V)', 'I<sub>max</sub> (A)', 'I<sub>eff</sub> (A)', 'T (ms)', 'f (Hz)', 'φ (°)'],
       releves.map(r => [r.nom, fmt(r.uM, 2), fmt(r.ue, 2), fmt(r.iM, 3), fmt(r.ie, 3), r.T ? fmt(r.T, 2) : '—', r.T ? fmt(1000 / r.T, 1) : '—', r.T && r.d != null ? fmt(r.d / r.T * 360, 0) : '—']),
       k => { releves.splice(k, 1); dessiner(); });
