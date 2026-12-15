@@ -37,8 +37,7 @@ const NOM_BOITIER = { temp: 'Température', pres: 'Pression', son: 'Intensité s
 // pages de l'appli : icône, nom, couleur, description, domaine du programme, capteur
 const PAGES = {
   accueil: { ico: '🏠', nom: 'Accueil', c: '#1f4e8c' },
-  va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A',
-          etat: 'test', note: "boîtier monté (14/12/2026), étalonnage en cours ; la puissance active et le déphasage n'ont été vérifiés que sur des signaux simulés." },
+  va:   { ico: '⚡', nom: 'Voltmètre-ampèremètre', court: 'Volt-ampèremètre', c: '#b8860b', dom: 'Électricité', txt: 'U, I, puissance, déphasage, énergie', cap: 'boîtier V/A' },   // validé le 15/12/2026
   osc:  { ico: '📈', nom: 'Oscilloscope (boîtier V/A)', court: 'Oscilloscope', c: '#b8860b', dom: 'Électricité', txt: 'tension u(t), valeur crête, efficace, période', cap: 'boîtier V/A' },   // validé le 15/12/2026
   tach: { ico: '⚙️', nom: 'Tachymètre', c: '#37474f', dom: 'Électricité', txt: 'Fréquence de rotation d\'un moteur', cap: 'capteur IR ou Hall' },
   mvt:  { ico: '🚗', nom: 'Mouvement', c: '#00695c', dom: 'Mécanique', txt: 'Position, vitesse, accélération', cap: 'boîtier ultrasons' },
