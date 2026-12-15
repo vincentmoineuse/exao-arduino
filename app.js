@@ -64,6 +64,11 @@ const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en dé
   $('tuiles').innerHTML = doms.map(d => `<div class="domaine">${d}</div><div class="tuiles">` +
     cles.filter(k => PAGES[k].dom === d).map(k => `<button class="tuile" data-vue="${k}" style="--c:${PAGES[k].c}"><i>${PAGES[k].ico}</i><div><b>${PAGES[k].nom}</b><span>${PAGES[k].txt}</span><em>${PAGES[k].cap}</em>${PAGES[k].etat ? ` <em class="${PAGES[k].etat}">${ETATS[PAGES[k].etat][0]} ${ETATS[PAGES[k].etat][1]}</em>` : ''}</div></button>`).join('') +
     '</div>').join('');
+  // notice (v38) : en dernier, après « Compte rendu », dans le menu et dans les tuiles de l'accueil (lien de téléchargement, pas une page)
+  const NOTICE = 'docs/notice_exao_arduino_v2.pdf', NOM_NOTICE = 'notice_exao_arduino_v2.pdf';
+  $('menu').insertAdjacentHTML('beforeend', `<a id="notice" class="lien-menu" href="${NOTICE}" download="${NOM_NOTICE}" style="--c:#455a64" title="Télécharger la notice (PDF, 21 pages, 9 Mo)"><i>📄</i>Notice</a>`);
+  const outils = (document.querySelector('#tuiles .tuile[data-vue=cr]') || {}).parentElement;
+  if (outils) outils.insertAdjacentHTML('beforeend', `<a class="tuile" href="${NOTICE}" download="${NOM_NOTICE}" style="--c:#455a64"><i>📄</i><div><b>Notice</b><span>PDF de 21 pages : présentation de l'appli, une fiche par mesure, exemples de TP, coût d'un poste</span><em>téléchargement</em></div></a>`);
   document.querySelector('#menu [data-vue=accueil]').classList.add('actif');
   cles.filter(k => PAGES[k].dom && k !== 'cr').forEach(k => {   // bouton « Compte rendu » sur chaque page de mesure
     const b = document.createElement('button');

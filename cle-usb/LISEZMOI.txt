@@ -69,8 +69,9 @@ la mesure sur un ecran Grove LCD RGB Backlight 16x2 (connecteur I2C du shield).
    puis televerser. Sans ecran, laisser 0 (pas de bibliotheque a installer).
 
 NOTICE
-La notice (PDF, 21 pages) se telecharge depuis l'appli : bouton "Notice" en haut
-a droite. Elle se trouve aussi dans app/docs/notice_exao_arduino_v2.pdf.
+La notice (PDF, 21 pages) se telecharge depuis l'appli : "Notice", en dernier dans le
+menu et dans les tuiles Outils de l'accueil, apres "Compte rendu".
+Elle se trouve aussi dans app/docs/notice_exao_arduino_v2.pdf.
 
 LICENCE
 (c) 2026 Vincent Moineuse, laboratoire de physique-chimie du lycee du Hainaut.
