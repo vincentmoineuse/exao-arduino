@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="app.css?v=34">
+<link rel="stylesheet" href="app.css?v=35">
 </head>
 <body>
 
@@ -176,7 +176,7 @@
 <section id="vue-va" class="vue" hidden>
   <h1>Voltmètre-ampèremètre</h1>
   <p class="info">Bornes de tension <b>non branchées</b> : l'affichage indique environ 2,7 V, c'est normal (l'entrée est alors « en l'air » sur le diviseur interne). Pour lire 0 V, relier V+ et COM ; dans un circuit, la mesure est juste.</p>
-  <p class="info">📈 <a href="#" id="va-vers-osc">Voir les courbes u(t) et i(t)</a> avec la page <b>Oscilloscope</b> (même boîtier).</p>
+  <p class="info">📈 <a href="#" id="va-vers-osc">Voir la courbe u(t)</a> avec la page <b>Oscilloscope</b> (même boîtier).</p>
   <p class="info">Calibres : tension jusqu'à ±34 V (24 V efficaces en alternatif ; mesure possible de −41 à +39 V) et intensité jusqu'à 5 A, en continu ou en alternatif. <b>Très basse tension uniquement : ne jamais brancher le secteur.</b></p>
   <div class="ligne">
     <label class="radio"><input type="radio" name="va-mode" value="moy" checked> Continu (valeur moyenne)</label>
@@ -249,28 +249,25 @@
 <!-- ================= OSCILLOSCOPE (boîtier V/A) ================= -->
 <section id="vue-osc" class="vue" hidden>
   <h1>Oscilloscope (boîtier V/A)</h1>
-  <p class="info">Courbes u(t) et i(t) mesurées par le boîtier voltmètre-ampèremètre : environ 9 600 mesures par seconde, ±34 V et 5 A. Adapté au 50 Hz et aux signaux jusqu'à quelques centaines de hertz ; <b>ce n'est pas un oscilloscope de laboratoire</b> (pas de signaux de plusieurs kHz). <b>Très basse tension uniquement.</b></p>
+  <p class="info">Tension u(t) mesurée par le boîtier voltmètre-ampèremètre (bornes V+ et COM) : environ 9 600 mesures par seconde, ±34 V. Adapté au 50 Hz et aux signaux jusqu'à quelques centaines de hertz ; <b>ce n'est pas un oscilloscope de laboratoire</b> (pas de signaux de plusieurs kHz). <b>Très basse tension uniquement.</b></p>
   <fieldset>
     <legend>Acquisition</legend>
     <label>Durée affichée
       <select id="osc-duree"><option value="20">20 ms</option><option value="40">40 ms</option><option value="60" selected>60 ms (3 périodes à 50 Hz)</option><option value="100">100 ms</option><option value="200">200 ms</option><option value="500">500 ms</option></select></label>
-    <label>Voies
-      <select id="osc-voies"><option value="ui">u(t) et i(t)</option><option value="u">u(t) seule</option><option value="i">i(t) seule</option></select></label>
     <button id="osc-go" class="primaire">▶ Lancer</button>
     <button id="osc-une">Une acquisition</button>
     <button id="osc-csv">Exporter la courbe (CSV)</button>
-    <div class="petit">240 points par voie, déclenchés sur le passage par zéro montant de u (sinon de i) : la courbe reste immobile. Environ 2 images par seconde ; « ■ Figer » garde la dernière.</div>
+    <div class="petit">240 points, déclenchés sur le passage par zéro montant de u : la courbe reste immobile. Environ 2 images par seconde ; « ■ Figer » garde la dernière.</div>
   </fieldset>
   <div class="resultat" id="osc-res" hidden></div>
   <canvas id="osc-graphe" class="graphe"></canvas>
-  <canvas id="osc-graphe2" class="graphe"></canvas>
   <fieldset>
     <legend>Relevés</legend>
-    <label>Nom <input id="osc-nom" placeholder="ex. résistance 47 Ω, bobine…" size="24"></label>
+    <label>Nom <input id="osc-nom" placeholder="ex. alimentation 6 V~, 12 V~, GBF…" size="24"></label>
     <button id="osc-rel" class="primaire">+ Relever les valeurs</button>
     <button id="osc-raz" class="danger">Effacer tout</button>
     <button id="osc-csv-rel">Exporter CSV</button>
-    <div class="petit">Ajoute au tableau les valeurs de la courbe affichée (crête, efficace, période, déphasage) ; le compte rendu reprend ce tableau et le graphique.</div>
+    <div class="petit">Ajoute au tableau les valeurs de la courbe affichée (crête, crête à crête, efficace, période, fréquence) ; le compte rendu reprend ce tableau et le graphique.</div>
   </fieldset>
   <div class="tableau"><table><thead id="osc-thead"></thead><tbody id="osc-tbody"></tbody></table></div>
 </section>
@@ -748,7 +745,7 @@
 </footer>
 </main>
 
-<script src="serial-polyfill.js?v=34"></script>
-<script src="app.js?v=34"></script>
+<script src="serial-polyfill.js?v=35"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
