@@ -49,7 +49,7 @@ const PAGES = {
   pho:  { ico: '🔆', nom: 'Photomètre', c: '#6a1b9a', dom: 'Signaux', txt: 'Loi de Malus I = f(θ), loi en 1/d², suivi I(t)', cap: 'capteur de lumière Grove',
           etat: 'dev', note: "le boîtier photomètre n'est pas encore monté ; le sketch photometre et cette page n'ont été vérifiés qu'en simulation." },
   lux:  { ico: '💡', nom: 'Luxmètre', c: '#f9a825', dom: 'Signaux', txt: 'Éclairement, E = f(d), f(θ), photocapteurs', cap: 'capteur VEML7700',
-          etat: 'dev', note: "le capteur VEML7700 n'est pas encore au labo ; le sketch luxmetre, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
+          etat: 'dev', note: "capteur VEML7700 commandé (décembre 2026) ; sketch luxmetre vérifié avec le code de la bibliothèque Adafruit, boîtier v2 aux cotes officielles de la carte : reste le test au labo." },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
           etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
   spec: { ico: '🌈', nom: 'Spectrophotomètre', court: 'Spectro', c: '#5e35b1', dom: 'Chimie', txt: 'Spectre, absorbance, Beer-Lambert, cinétique', cap: 'capteur AS7341 (ou AS7262)',
@@ -1828,8 +1828,11 @@ const lux = (() => {
   $('lux-mode').onchange = () => { zones.forEach(z => $('lux-z' + z).hidden = z !== mode()); dessiner(); };
   $('lux-capg').onchange = dessiner;
   const fmtE = e => e == null ? '—' : fmt(e, e < 10 ? 2 : e < 100 ? 1 : 0);
-  const eMoy = () => { const r = recent(hist, 1100); return r.length ? moyenne(r.map(h => h.e)) : null; };
-  const uMoy = () => { const r = recent(hist, 1100).filter(h => isFinite(h.u)); return r.length ? moyenne(r.map(h => h.u)) : null; };
+  // moyenne sur la dernière seconde ; dans le noir le capteur n'envoie qu'une ligne toutes les 3 à 4 s
+  // (temps d'intégration allongé), on garde alors la dernière ligne reçue depuis moins de 5 s
+  const fenetre = () => { const r = recent(hist, 1100); return r.length ? r : recent(hist, 5000).slice(-1); };
+  const eMoy = () => { const r = fenetre(); return r.length ? moyenne(r.map(h => h.e)) : null; };
+  const uMoy = () => { const r = fenetre().filter(h => isFinite(h.u)); return r.length ? moyenne(r.map(h => h.u)) : null; };
   const rCapt = u => { const rs = num($('lux-rs').value) || 10000; return u > 0 && u < 5000 ? rs * (5000 - u) / u : null; };
 
   function ligne(p) {

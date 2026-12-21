@@ -53,7 +53,7 @@ SPECTROPHOTOMETRE (EN DEVELOPPEMENT)
 spectro_as7341 : capteur Adafruit AS7341 (I2C) + LED blanche sur D3.
   Bibliotheque : "Adafruit AS7341" (accepter "Adafruit BusIO").
 spectro_as7262 : variante capteur AS7262. Bibliotheque : "SparkFun AS726X".
-luxmetre (en developpement) : capteur Adafruit VEML7700 (I2C, cable Grove <-> STEMMA QT).
+luxmetre (en developpement) : capteur Adafruit VEML7700 (I2C, cordon Qwiic <-> Grove PRT15109, Gotronic 49158).
   Bibliotheque : "Adafruit VEML7700" (accepter "Adafruit BusIO").
   Option : photoresistance + resistance 10 kohm en pont diviseur sur A0.
 photometre (en developpement) : Grove Light Sensor v1.2 sur A0 (loi de Malus, 1/d2).
