@@ -4,7 +4,7 @@
 
 - **Capteur** : commandé chez Gotronic le 20/12/2026.
 - **Boîtier v2** : il reprend les cotes officielles de la carte Adafruit. Il n'est pas encore imprimé.
-- **Sketch `luxmetre`** : corrigé et vérifié avec le vrai code de la bibliothèque Adafruit (simulation sur PC).
+- **Sketch `luxmetre`** : corrigé, vérifié avec le vrai code de la bibliothèque Adafruit (simulation sur PC) et **compilé pour la Uno**.
 - **Page Luxmètre de l'appli (v41)** : corrigée pour la faible lumière et testée.
 
 ## 1. Matériel
@@ -80,7 +80,7 @@ Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un
 
 ## 4. Sketch `luxmetre` (version du 21/12/2026)
 
-**Bibliothèque** : « Adafruit VEML7700 » version 2.x, en acceptant Adafruit BusIO. L'API a été vérifiée sur la version 2.1.6 : `begin(TwoWire*)` et `readLux(VEML_LUX_AUTO)`.
+**Bibliothèque** : « Adafruit VEML7700 Library » (c'est son nom exact dans le gestionnaire de bibliothèques) version 2.x, en acceptant Adafruit BusIO. L'API a été vérifiée sur la version 2.1.6 : `begin(TwoWire*)` et `readLux(VEML_LUX_AUTO)`.
 
 **Liaison série à 115 200 bauds** :
 - `LX;éclairement_lux;tension_A0_mV` : une mesure ;
@@ -98,7 +98,9 @@ Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un
 | Capteur débranché pendant la mesure | valeurs absurdes (~3·10¹² lux) | message `LXE`, puis reprise automatique au rebranchement |
 | Lumière normale, faible ou forte | mesures correctes | identique |
 
-**Méthode de vérification** : le vrai code de la bibliothèque (Adafruit_VEML7700 2.1.6 et Adafruit_BusIO) a été compilé sur PC avec un VEML7700 simulé. L'IDE Arduino reste le juge final de la compilation pour la Uno, qui n'a pas pu être faite ici.
+**Méthode de vérification** :
+- le vrai code de la bibliothèque (Adafruit_VEML7700 2.1.6 et Adafruit_BusIO) a été compilé sur PC avec un VEML7700 simulé, pour tester le comportement ;
+- **compilation pour la Uno réussie le 21/12/2026** (arduino-cli, cœur arduino:avr 1.8.8) : 10 552 octets de programme (32 %), 525 octets de RAM (25 %). `begin()` réserve en plus une centaine d'octets une seule fois ; il reste environ 1,5 Ko libre.
 
 **Aux forts éclairements**, au-dessus d'environ 1 000 lux, la bibliothèque applique la correction de non-linéarité de Vishay (note d'application 84323). **À comparer avec le luxmètre du labo** lors du premier test.
 

@@ -13,7 +13,8 @@
     - (facultatif) photocapteur étudié par les élèves sur A0, dans un pont diviseur :
       +5 V -> photocapteur (photorésistance…) -> A0 -> résistance fixe Rs (ex. 10 kΩ) -> GND.
       L'appli calcule R du photocapteur à partir de U(A0) et de Rs.
-  Bibliothèque à installer : « Adafruit VEML7700 » (accepter Adafruit BusIO), version 2.x.
+  Bibliothèque à installer : « Adafruit VEML7700 Library » (accepter Adafruit BusIO), version 2.x.
+  Compilé pour la Uno le 21/12/2026 (arduino-cli, bibliothèque 2.1.6) : 10 552 octets (32 %), RAM 525 octets (25 %).
 
   Liaison série 115200 bauds :
     LX;éclairement_lux;tension_A0_mV
