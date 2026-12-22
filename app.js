@@ -49,11 +49,11 @@ const PAGES = {
   pho:  { ico: '🔆', nom: 'Photomètre', c: '#6a1b9a', dom: 'Signaux', txt: 'Loi de Malus I = f(θ), loi en 1/d², suivi I(t)', cap: 'capteur de lumière Grove',
           etat: 'dev', note: "le boîtier photomètre n'est pas encore monté ; le sketch photometre et cette page n'ont été vérifiés qu'en simulation." },
   lux:  { ico: '💡', nom: 'Luxmètre', c: '#f9a825', dom: 'Signaux', txt: 'Éclairement, E = f(d), f(θ), photocapteurs', cap: 'capteur VEML7700',
-          etat: 'dev', note: "capteur VEML7700 commandé (décembre 2026) ; sketch luxmetre vérifié avec le code de la bibliothèque Adafruit, boîtier v2 aux cotes officielles de la carte : reste le test au labo." },
-  ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH Grove',
-          etat: 'dev', note: "la sonde n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : kit Grove PH Sensor (Seeed 110020291) ou carte pH analogique sur A0." },
+          etat: 'dev', note: "capteur VEML7700 commandé (décembre 2026) ; sketch luxmetre vérifié avec le code de la bibliothèque Adafruit, boîtier v3 aux cotes officielles de la carte et de la puce : reste le test au labo." },
+  ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH (BNC)',
+          etat: 'dev', note: "le module n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : module PH-4502C (prise BNC) sur A0, avec les sondes pH du labo." },
   spec: { ico: '🌈', nom: 'Spectrophotomètre', court: 'Spectro', c: '#5e35b1', dom: 'Chimie', txt: 'Spectre, absorbance, Beer-Lambert, cinétique', cap: 'capteur AS7341 (ou AS7262)',
-          etat: 'dev', note: "le capteur AS7341 n'est pas encore au labo ; les sketchs spectro_as7341 / spectro_as7262, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
+          etat: 'dev', note: "capteur AS7341 commandé (décembre 2026) ; les sketchs spectro_as7341 / spectro_as7262, le boîtier et cette page n'ont été vérifiés qu'en simulation." },
   cr:   { ico: '📝', nom: 'Compte rendu', c: '#5d4037', dom: 'Outils', txt: 'Tableau, graphique et annotations, à imprimer ou en PDF', cap: 'données d\'une autre page' },
 };
 const ETATS = { test: ['🧪', 'en test', 'Page en test'], dev: ['🚧', 'en développement', 'Page en cours de développement'] };
@@ -1631,7 +1631,10 @@ const ph = (() => {
       const s = [...ok].sort((a, b) => a.ph - b.ph), pentes = [];
       for (let i = 1; i < s.length; i++) pentes.push((s[i].mv - s[i - 1].mv) / (s[i].ph - s[i - 1].ph));
       txt += ' Pente : ' + pentes.map(q => `${fmt(q, 1)} mV/pH (${fmt(Math.abs(q) / 59.16 * 100, 0)} % de la pente théorique de 59,16 mV/pH à 25 °C)`).join(' et ') +
-        '. ' + (pentes.every(q => Math.abs(q) / 59.16 > 0.9) ? 'Électrode en bon état.' : "Pente faible : sonde usée ou mal rincée, tampons douteux, ou gain de la carte d'adaptation différent (vérifier la cohérence des mesures).");
+        '. ' + (pentes.some(q => Math.abs(q) / 59.16 < 0.9) ? "Pente faible : sonde usée ou mal rincée, ou tampons douteux."
+          : pentes.some(q => Math.abs(q) / 59.16 > 1.1) ? "Le module amplifie le signal de la sonde (PH-4502C : environ 180 mV/pH) : c'est normal. Noter cette pente avec une sonde en bon état ; si elle baisse ensuite de plus de 10 %, la sonde est usée ou mal rincée."
+          : 'Électrode en bon état.');
+      if (pentes.length === 2 && Math.abs(pentes[0] / pentes[1] - 1) > 0.1) txt += ' Attention : les pentes côté acide et côté basique diffèrent de plus de 10 % ; refaire les points avec des tampons frais.';
     }
     $('ph-cal').textContent = txt;
   }
@@ -1828,9 +1831,9 @@ const lux = (() => {
   $('lux-mode').onchange = () => { zones.forEach(z => $('lux-z' + z).hidden = z !== mode()); dessiner(); };
   $('lux-capg').onchange = dessiner;
   const fmtE = e => e == null ? '—' : fmt(e, e < 10 ? 2 : e < 100 ? 1 : 0);
-  // moyenne sur la dernière seconde ; dans le noir le capteur n'envoie qu'une ligne toutes les 3 à 4 s
-  // (temps d'intégration allongé), on garde alors la dernière ligne reçue depuis moins de 5 s
-  const fenetre = () => { const r = recent(hist, 1100); return r.length ? r : recent(hist, 5000).slice(-1); };
+  // moyenne sur la dernière seconde ; dans le noir le capteur n'envoie qu'une ligne toutes les 5 s environ
+  // (temps d'intégration allongé), on garde alors la dernière ligne reçue depuis moins de 7 s
+  const fenetre = () => { const r = recent(hist, 1100); return r.length ? r : recent(hist, 7000).slice(-1); };
   const eMoy = () => { const r = fenetre(); return r.length ? moyenne(r.map(h => h.e)) : null; };
   const uMoy = () => { const r = fenetre().filter(h => isFinite(h.u)); return r.length ? moyenne(r.map(h => h.u)) : null; };
   const rCapt = u => { const rs = num($('lux-rs').value) || 10000; return u > 0 && u < 5000 ? rs * (5000 - u) / u : null; };

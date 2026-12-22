@@ -4,12 +4,13 @@
   Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse
 
   Matériel : Arduino Uno + Grove Base Shield
-    - Kit Grove PH Sensor (Seeed 110020291, E-201C-Blue : électrode BNC + carte d'adaptation)
-      ou toute carte pH à sortie analogique 0-5 V (ex. DFRobot Gravity SEN0161) -> connecteur Grove A0
+    - Module PH-4502C (prise BNC, 5 V) + sonde pH combinée du labo : V+ -> 5 V, G -> GND, Po -> A0 (Do et To non utilisées)
+      (ou toute carte pH à sortie analogique 0-5 V : kit Grove 110020291, DFRobot SEN0161)
+    - Réglage unique : BNC en court-circuit (plot central relié à la carcasse), potentiomètre de décalage -> 2,50 V sur Po
   Aucune bibliothèque à installer.
 
   Principe : l'électrode de verre donne une tension qui varie linéairement avec le pH
-  (≈ -59 mV par unité de pH à 25 °C) ; la carte d'adaptation la décale et l'amplifie.
+  (≈ -59 mV par unité de pH à 25 °C) ; la carte d'adaptation la décale et l'amplifie (PH-4502C : environ 180 mV par unité de pH).
   Toutes les 0,5 s : moyenne de 40 lectures de A0 -> tension (mV), puis pH par étalonnage.
   Étalonnage avec 2 ou 3 solutions tampons (pH 7 obligatoire, puis pH 4 et/ou pH 10),
   enregistré dans l'EEPROM de la carte : il reste attaché au boîtier (une carte = une sonde).

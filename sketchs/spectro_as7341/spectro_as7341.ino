@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later — © 2026 Vincent Moineuse, laboratoire de physique-chimie du lycée du Hainaut (voir LICENCE.md)
 /*
   TP : mini-spectrophotomètre (absorbance, Beer-Lambert, cinétique) — capteur AS7341, 8 longueurs d'onde
-  EN COURS DE DÉVELOPPEMENT (vérifié seulement en simulation, capteur pas encore au labo)
+  EN COURS DE DÉVELOPPEMENT (vérifié seulement en simulation, capteur commandé le 20/12/2026)
   Laboratoire de physique chimie du lycée du Hainaut — Vincent Moineuse
   D'après le « Mini spectro v2 » de Stéphane Laurent (lycée Valin, La Rochelle) : même capteur, mêmes réglages
   (ATIME 99, ASTEP 999, gain x256), même LED blanche pilotée en MLI sur D3 avec étalonnage automatique
@@ -62,7 +62,12 @@ void info() {
 
 bool lire(float v[10], bool &sat) {
   uint16_t b[12];
-  if (!as7341.readAllChannels(b)) return false;
+  // lecture avec délai maximal : readAllChannels() attendrait sans fin un capteur débranché puis rebranché
+  uint32_t t0 = millis();
+  as7341.startReading();
+  while (!as7341.checkReadingProgress()) { if (millis() - t0 > 2000) return false; delay(1); }
+  Wire.beginTransmission(0x39); if (Wire.endTransmission() != 0) return false;   // capteur toujours présent ?
+  as7341.getAllChannels(b);
   for (uint8_t i = 0; i < 10; i++) { v[i] = b[ORDRE[i]]; if (b[ORDRE[i]] >= 0.98 * PLEIN) sat = true; }
   return true;
 }
@@ -133,6 +138,10 @@ void demarrerCapteur() { as7341.setATIME(ATIME); as7341.setASTEP(ASTEP); appliqu
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_LED, OUTPUT); led(false);
+  Wire.begin();
+#if defined(WIRE_HAS_TIMEOUT)
+  Wire.setWireTimeout(25000, true);     // câble arraché en pleine lecture : le bus I2C ne bloque pas la carte
+#endif
   capteurOK = as7341.begin();
   if (capteurOK) { demarrerCapteur(); etalonner(); }   // étalonnage de départ (sans cuve, comme au lycée Valin)
   info();

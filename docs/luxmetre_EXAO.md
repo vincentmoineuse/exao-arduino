@@ -1,11 +1,11 @@
 # Luxmètre EXAO (VEML7700) — dossier de référence
 
-**État au 21/12/2026 : en développement, prêt pour le test au labo.**
+**État au 22/12/2026 : en développement, prêt pour le test au labo.**
 
 - **Capteur** : commandé chez Gotronic le 20/12/2026.
-- **Boîtier v2** : il reprend les cotes officielles de la carte Adafruit. Il n'est pas encore imprimé.
+- **Boîtier v3** : il reprend les cotes officielles de la carte (Adafruit) et de la puce (Vishay). Il n'est pas encore imprimé. **Ne pas imprimer le couvercle v2** : la puce y touchait le plastique.
 - **Sketch `luxmetre`** : corrigé, vérifié avec le vrai code de la bibliothèque Adafruit (simulation sur PC) et **compilé pour la Uno**.
-- **Page Luxmètre de l'appli (v41)** : corrigée pour la faible lumière et testée.
+- **Page Luxmètre de l'appli (v42)** : corrigée pour la faible lumière et testée.
 
 ## 1. Matériel
 
@@ -46,25 +46,28 @@ Les cotes viennent du fichier de fabrication Adafruit `Adafruit VEML7700 STEMMA 
 
 **Pourquoi une version 2 du boîtier** : la v1, dessinée avant la commande, supposait la puce au centre de la carte. Avec la v1, la fenêtre aurait été à côté de la puce. Les collerettes des plots risquaient aussi de toucher la LED « on ».
 
+**Pourquoi une version 3** : la v2 supposait une puce de 2,35 mm de large et 1,0 mm de haut. La fiche technique Vishay (doc. 84286) et la photo officielle de la carte montrent une puce montée « vue de dessus » : **6,8 × 3,0 mm au sol et 2,35 mm de haut**. Avec 1,3 mm d'espace sous le couvercle v2, la puce butait contre le plastique et la carte ne se posait pas à plat. La zone sensible est aussi à 0,45 mm du centre de la puce : la fenêtre est recentrée dessus.
+
 **Attention aux revendeurs** : certains annoncent 16,6 × 16,5 mm pour cette carte. Ce sont les dimensions de l'ancienne version, sans connecteur STEMMA QT.
 
-## 3. Boîtier v2 (21/12/2026)
+## 3. Boîtier v3 (22/12/2026)
 
 - **Dimensions** : 120,8 × 63,8 × 44,8 mm, couvercle compris. Même partie Arduino que les autres boîtiers.
 - **Base** (`boitier_luxmetre_base.stl`) : un passe-câble de 13 × 7,6 mm, dans la paroi du bout, laisse sortir le câble Grove du photocapteur externe (port A0).
 - **Couvercle** (`boitier_luxmetre_couvercle.stl`) : à imprimer face extérieure sur le plateau.
   - 4 plots portent la carte : ergots Ø 2,1 mm, collerettes Ø 3,8 mm × 1,3 mm de haut.
   - Une goutte de colle chaude sur chaque ergot suffit à tenir la carte.
-- **Fenêtre conique à 70°** : Ø 18 mm en surface, **centrée sur la puce**, soit à 4,8 mm du centre de la carte. Le dessus de la puce est à 2,7 mm sous la face du couvercle. La lumière arrive jusqu'à environ 70° d'incidence, ce qui est indispensable pour la loi E = E₀·cos θ.
+- **Fenêtre conique à 70°** : Ø 18 mm en surface, **centrée sur la zone sensible**, soit à 4,4 mm du centre de la carte. La puce traverse le couvercle dans une ouverture de 7,6 × 3,8 mm ; son dessus est à 1,35 mm sous la face extérieure. La lumière arrive jusqu'à environ 70° d'incidence, ce qui est indispensable pour la loi E = E₀·cos θ.
+- **Dégagement** de 0,6 mm sous le couvercle, au-dessus des composants (jusqu'à 1,45 mm de haut).
 - **Lumières des connecteurs** : les deux connecteurs STEMMA QT passent dans des lumières du couvercle. Celle côté Arduino est prolongée pour la fiche du cordon.
 - **Contrôles faits** :
   - aucune collision entre le boîtier et la carte Uno, le shield, le connecteur USB, la carte VEML7700, sa puce, ses composants (LED, résistances, condensateurs, régulateur, transistor), ses connecteurs et la fiche ;
-  - un tir de rayon vérifie que la fenêtre est bien au-dessus de la puce.
+  - des tirs de rayons depuis la zone sensible, dans 72 directions, passent tous jusqu'à 68° d'incidence. À 75°, ils sont tous bloqués.
 - **Fichiers** :
   - `apercu_luxmetre.png` : coupes ;
   - `plan_luxmetre.png` : plan du couvercle ;
   - `fenetre_luxmetre.png` : alignement fenêtre / puce ;
-  - `boitier_luxmetre.py` et `boitiers_capteurs.py` : script de génération (Python, trimesh). La v1 est gardée sous le nom `boitier_luxmetre_v1.py`.
+  - `boitier_luxmetre.py` et `boitiers_capteurs.py` : script de génération (Python, trimesh). Les v1 et v2 sont gardées sous les noms `boitier_luxmetre_v1.py` et `boitier_luxmetre_v2.py`.
 
 ### Montage
 
@@ -78,7 +81,7 @@ Les cotes viennent du fichier de fabrication Adafruit `Adafruit VEML7700 STEMMA 
 
 Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un peu de lumière parasite peut entrer par les lumières des connecteurs : si les valeurs dans le noir semblent trop fortes, les couvrir d'un adhésif noir.
 
-## 4. Sketch `luxmetre` (version du 21/12/2026)
+## 4. Sketch `luxmetre` (version du 22/12/2026)
 
 **Bibliothèque** : « Adafruit VEML7700 Library » (c'est son nom exact dans le gestionnaire de bibliothèques) version 2.x, en acceptant Adafruit BusIO. L'API a été vérifiée sur la version 2.1.6 : `begin(TwoWire*)` et `readLux(VEML_LUX_AUTO)`.
 
@@ -88,7 +91,7 @@ Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un
 
 **Cadence** : le gain et le temps d'intégration sont réglés automatiquement à chaque mesure.
 - Environ **2 lignes par seconde** en lumière normale.
-- Jusqu'à **une ligne toutes les 3 à 4 s dans le noir**. La bibliothèque attend deux fois le temps d'intégration, qui peut monter à 800 ms.
+- Jusqu'à **une ligne toutes les 5 s environ dans le noir complet**. La bibliothèque attend deux fois le temps d'intégration, qui peut monter à 800 ms.
 
 **Corrections du 21/12/2026** (trouvées en lisant le code de la bibliothèque, puis confirmées en simulation) :
 
@@ -98,13 +101,15 @@ Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un
 | Capteur débranché pendant la mesure | valeurs absurdes (~3·10¹² lux) | message `LXE`, puis reprise automatique au rebranchement |
 | Lumière normale, faible ou forte | mesures correctes | identique |
 
+**Correction du 22/12/2026** : après une coupure d'alimentation, le VEML7700 redémarre à l'arrêt (fiche technique : bit « shutdown » à 1). Débranché puis rebranché, il répondait donc, mais le sketch du 21/12 affichait 0 lux sans fin. Le sketch le remet en marche, et n'envoie pas la mesure en cours au moment du débranchement. Vérifié en simulation : 0 lux avant, valeur correcte après.
+
 **Méthode de vérification** :
 - le vrai code de la bibliothèque (Adafruit_VEML7700 2.1.6 et Adafruit_BusIO) a été compilé sur PC avec un VEML7700 simulé, pour tester le comportement ;
-- **compilation pour la Uno réussie le 21/12/2026** (arduino-cli, cœur arduino:avr 1.8.8) : 10 552 octets de programme (32 %), 525 octets de RAM (25 %). `begin()` réserve en plus une centaine d'octets une seule fois ; il reste environ 1,5 Ko libre.
+- **compilation pour la Uno réussie le 22/12/2026** (arduino-cli, cœur arduino:avr 1.8.8) : 10 598 octets de programme (32 %), 525 octets de RAM (25 %). `begin()` réserve en plus une centaine d'octets une seule fois ; il reste environ 1,5 Ko libre.
 
 **Aux forts éclairements**, au-dessus d'environ 1 000 lux, la bibliothèque applique la correction de non-linéarité de Vishay (note d'application 84323). **À comparer avec le luxmètre du labo** lors du premier test.
 
-## 5. Page Luxmètre de l'appli (v41)
+## 5. Page Luxmètre de l'appli (v42)
 
 **Fonctions** :
 - éclairement lissé sur 1 s, min / max ;
@@ -117,13 +122,13 @@ Ne pas poser de film ni de vitre sur la fenêtre : cela fausserait la mesure. Un
   - suivi E(t) ;
 - export CSV et compte rendu.
 
-**Correction v41** : dans le noir, s'il n'y a pas de ligne dans la dernière seconde, la page prend la dernière ligne reçue depuis moins de 5 s. Avant, un relevé en faible lumière affichait « Aucune mesure reçue » à tort. Testé : une ligne toutes les 3,5 s est bien relevée.
+**Correction v41** : dans le noir, s'il n'y a pas de ligne dans la dernière seconde, la page prend la dernière ligne reçue depuis moins de 7 s (5 s dans la v41). Avant, un relevé en faible lumière affichait « Aucune mesure reçue » à tort. Testé : une ligne toutes les 3,5 s est bien relevée.
 
 ## 6. Tests à faire au labo
 
 1. **Mise en service** : téléverser le sketch, ouvrir la page Luxmètre, vérifier « boîtier détecté : Luxmètre ». Débrancher puis rebrancher le cordon : le message d'erreur doit apparaître, puis les mesures reprendre.
 2. **Comparaison avec le luxmètre du labo**, à plusieurs niveaux : pénombre, salle, lampe proche, extérieur.
 3. **E = f(d)** : petite lampe sans réflecteur, salle sombre, distances de 20 à 80 cm. On attend un exposant proche de −2.
-4. **E = f(θ)** : boîtier incliné de 0 à 75°. On attend une droite E = E₀·cos θ.
+4. **E = f(θ)** : boîtier incliné de 0 à 65° (la fenêtre coupe la lumière vers 70°). On attend une droite E = E₀·cos θ.
 5. **Option photocapteur** : relevé R = f(E).
 6. **Photos** du boîtier monté, pour la fiche de la notice (page 18).
