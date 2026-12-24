@@ -1,9 +1,9 @@
 # Luxmètre EXAO (VEML7700) — dossier de référence
 
-**État au 22/12/2026 : en développement, prêt pour le test au labo.**
+**État au 24/12/2026 : en développement, prêt pour le test au labo.**
 
 - **Capteur** : commandé chez Gotronic le 20/12/2026.
-- **Boîtier v3** : il reprend les cotes officielles de la carte (Adafruit) et de la puce (Vishay). Il n'est pas encore imprimé. **Ne pas imprimer le couvercle v2** : la puce y touchait le plastique.
+- **Boîtier v4** : il reprend les cotes officielles de la carte (Adafruit) et de la puce (Vishay). Il n'est pas encore imprimé. **Prendre le couvercle v4** : dans la v2 la puce touchait le plastique ; dans la v3 la fenêtre conique sortait très mal à l'impression. La base n'a pas changé.
 - **Sketch `luxmetre`** : corrigé, vérifié avec le vrai code de la bibliothèque Adafruit (simulation sur PC) et **compilé pour la Uno**.
 - **Page Luxmètre de l'appli (v42)** : corrigée pour la faible lumière et testée.
 
@@ -48,18 +48,22 @@ Les cotes viennent du fichier de fabrication Adafruit `Adafruit VEML7700 STEMMA 
 
 **Pourquoi une version 3** : la v2 supposait une puce de 2,35 mm de large et 1,0 mm de haut. La fiche technique Vishay (doc. 84286) et la photo officielle de la carte montrent une puce montée « vue de dessus » : **6,8 × 3,0 mm au sol et 2,35 mm de haut**. Avec 1,3 mm d'espace sous le couvercle v2, la puce butait contre le plastique et la carte ne se posait pas à plat. La zone sensible est aussi à 0,45 mm du centre de la puce : la fenêtre est recentrée dessus.
 
+**Pourquoi une version 4** : le couvercle s'imprime face extérieure sur le plateau, et le cône de la v3 était un surplomb à 20° de l'horizontale (204 mm²), donc mal imprimé. La v4 le remplace par un trou droit, sans aucun surplomb. L'ouverture de 70° est conservée parce que la carte est remontée de 0,5 mm.
+
 **Attention aux revendeurs** : certains annoncent 16,6 × 16,5 mm pour cette carte. Ce sont les dimensions de l'ancienne version, sans connecteur STEMMA QT.
 
-## 3. Boîtier v3 (22/12/2026)
+## 3. Boîtier v4 (24/12/2026)
 
 - **Dimensions** : 120,8 × 63,8 × 44,8 mm, couvercle compris. Même partie Arduino que les autres boîtiers.
 - **Base** (`boitier_luxmetre_base.stl`) : un passe-câble de 13 × 7,6 mm, dans la paroi du bout, laisse sortir le câble Grove du photocapteur externe (port A0).
 - **Couvercle** (`boitier_luxmetre_couvercle.stl`) : à imprimer face extérieure sur le plateau.
-  - 4 plots portent la carte : ergots Ø 2,1 mm, collerettes Ø 3,8 mm × 1,3 mm de haut.
+  - 4 plots portent la carte : ergots Ø 2,1 mm, collerettes Ø 3,8 mm × 0,8 mm de haut.
   - Une goutte de colle chaude sur chaque ergot suffit à tenir la carte.
-- **Fenêtre conique à 70°** : Ø 18 mm en surface, **centrée sur la zone sensible**, soit à 4,4 mm du centre de la carte. La puce traverse le couvercle dans une ouverture de 7,6 × 3,8 mm ; son dessus est à 1,35 mm sous la face extérieure. La lumière arrive jusqu'à environ 70° d'incidence, ce qui est indispensable pour la loi E = E₀·cos θ.
-- **Dégagement** de 0,6 mm sous le couvercle, au-dessus des composants (jusqu'à 1,45 mm de haut).
-- **Lumières des connecteurs** : les deux connecteurs STEMMA QT passent dans des lumières du couvercle. Celle côté Arduino est prolongée pour la fiche du cordon.
+- **Ouverture unique à bords droits** :
+  - un trou Ø 12 mm **centré sur la zone sensible**, à 4,4 mm du centre de la carte. La zone sensible est à 2,2 mm sous la face extérieure : la lumière arrive jusqu'à environ 70° d'incidence, ce qui est nécessaire pour la loi E = E₀·cos θ ;
+  - une fente de 7,3 mm de large, réunie au trou, pour les composants et les deux connecteurs STEMMA QT. Elle est prolongée côté Arduino pour la fiche du cordon.
+  - Le dessus de la puce est à 0,85 mm sous la face, celui des connecteurs à 0,2 mm.
+- **Aucun surplomb** : couvercle imprimable sans support. Rien à noircir.
 - **Contrôles faits** :
   - aucune collision entre le boîtier et la carte Uno, le shield, le connecteur USB, la carte VEML7700, sa puce, ses composants (LED, résistances, condensateurs, régulateur, transistor), ses connecteurs et la fiche ;
   - des tirs de rayons depuis la zone sensible, dans 72 directions, passent tous jusqu'à 68° d'incidence. À 75°, ils sont tous bloqués.
@@ -67,7 +71,7 @@ Les cotes viennent du fichier de fabrication Adafruit `Adafruit VEML7700 STEMMA 
   - `apercu_luxmetre.png` : coupes ;
   - `plan_luxmetre.png` : plan du couvercle ;
   - `fenetre_luxmetre.png` : alignement fenêtre / puce ;
-  - `boitier_luxmetre.py` et `boitiers_capteurs.py` : script de génération (Python, trimesh). Les v1 et v2 sont gardées sous les noms `boitier_luxmetre_v1.py` et `boitier_luxmetre_v2.py`.
+  - `boitier_luxmetre.py` et `boitiers_capteurs.py` : script de génération (Python, trimesh). Les versions précédentes sont gardées (`boitier_luxmetre_v1.py` à `_v3.py`).
 
 ### Montage
 

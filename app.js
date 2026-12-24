@@ -49,7 +49,7 @@ const PAGES = {
   pho:  { ico: '🔆', nom: 'Photomètre', c: '#6a1b9a', dom: 'Signaux', txt: 'Loi de Malus I = f(θ), loi en 1/d², suivi I(t)', cap: 'capteur de lumière Grove',
           etat: 'dev', note: "le boîtier photomètre n'est pas encore monté ; le sketch photometre et cette page n'ont été vérifiés qu'en simulation." },
   lux:  { ico: '💡', nom: 'Luxmètre', c: '#f9a825', dom: 'Signaux', txt: 'Éclairement, E = f(d), f(θ), photocapteurs', cap: 'capteur VEML7700',
-          etat: 'dev', note: "capteur VEML7700 commandé (décembre 2026) ; sketch luxmetre vérifié avec le code de la bibliothèque Adafruit, boîtier v3 aux cotes officielles de la carte et de la puce : reste le test au labo." },
+          etat: 'dev', note: "capteur VEML7700 commandé (décembre 2026) ; sketch luxmetre vérifié avec le code de la bibliothèque Adafruit, boîtier v4 aux cotes officielles de la carte et de la puce : reste le test au labo." },
   ph:   { ico: '🧪', nom: 'pH-mètre', c: '#2e7d32', dom: 'Chimie', txt: 'pH, titrage pH-métrique', cap: 'sonde pH (BNC)',
           etat: 'dev', note: "le module n'est pas encore au labo ; le sketch ph_metre et cette page n'ont été vérifiés qu'en simulation. Matériel prévu : module PH-4502C (prise BNC) sur A0, avec les sondes pH du labo." },
   spec: { ico: '🌈', nom: 'Spectrophotomètre', court: 'Spectro', c: '#5e35b1', dom: 'Chimie', txt: 'Spectre, absorbance, Beer-Lambert, cinétique', cap: 'capteur AS7341 (ou AS7262)',
